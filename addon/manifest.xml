@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<JsPlugin>
+  <ApiVersion>1.0.0</ApiVersion>
+  <Name>WpsWorkTools</Name>
+  <Description>WPS 工作工具：随机数生成器 + 标红替换 + 计算表模式 + 照片统一尺寸</Description>
+</JsPlugin>

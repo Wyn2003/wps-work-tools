@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>工作工具</title>
+<style>
+  :root{
+    --blue:#2f6fb2; --blue-dark:#24567f; --blue-soft:#eef4fb; --blue-line:#cfdff0;
+    --ink:#1f2a37; --ink-2:#43536a; --muted:#6b7a89; --faint:#93a3b3;
+    --line:#e0e7ef; --line-strong:#c7d3e0; --bg:#f2f5f8; --card:#fff;
+    --ok-bg:#e9f6ee; --ok-line:#b9dfc6; --ok-ink:#1d6a38;
+    --warn-bg:#fdf6e0; --warn-line:#eed9a0; --warn-ink:#7a5b00;
+    --err-bg:#fdeeee; --err-line:#f0bcbc; --err-ink:#a11f1f;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;
+    font-size:13px;color:var(--ink);background:var(--bg);
+    padding:12px 12px 16px;line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::-webkit-scrollbar{width:8px;height:8px}
+  ::-webkit-scrollbar-thumb{background:#c3d0dd;border-radius:4px}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* ---------- 顶部标题 ---------- */
+  .appbar{margin:2px 2px 12px}
+  .appbar-title{font-size:16px;font-weight:700;letter-spacing:.5px;color:var(--ink)}
+  .appbar-title .bar{display:inline-block;width:4px;height:15px;border-radius:2px;background:var(--blue);margin-right:8px;vertical-align:-2px}
+  .appbar-sub{font-size:12px;color:var(--muted);margin-top:3px}
+
+  /* ---------- 页签（分段控件） ---------- */
+  .tabs{
+    display:flex;gap:3px;background:#e4ebf2;border:1px solid var(--line);
+    border-radius:9px;padding:3px;margin-bottom:12px;overflow-x:auto;
+  }
+  .tabs button{
+    flex:1;min-width:0;padding:7px 1px;border:0;border-radius:6px;background:transparent;
+    font:inherit;font-size:12px;line-height:20px;color:var(--ink-2);cursor:pointer;white-space:nowrap;
+  }
+  .tabs button:hover{color:var(--blue-dark)}
+  .tabs button.on{background:#fff;color:var(--blue-dark);font-weight:700}
+
+  /* ---------- 卡片与分区 ---------- */
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px;margin-bottom:12px;
+  }
+  .group-title{
+    font-size:12px;font-weight:700;color:var(--ink-2);letter-spacing:1px;
+    margin:14px 0 8px;display:flex;align-items:center;gap:8px;
+  }
+  .group-title:first-child{margin-top:0}
+  .group-title::after{content:"";flex:1;height:1px;background:var(--line)}
+
+  /* ---------- 表单行 ---------- */
+  .row{display:flex;align-items:center;gap:8px;margin:9px 0}
+  .row>label{width:82px;flex:none;color:var(--ink-2)}
+  .row2{display:flex;gap:10px;margin:9px 0}
+  .field{flex:1;min-width:0}
+  .field>label{display:block;color:var(--ink-2);margin-bottom:5px}
+  .checkrow{display:flex;align-items:center;gap:8px;margin:9px 0;color:var(--ink-2)}
+  .checkrow label{cursor:pointer}
+  .checkrow .grow{flex:1;min-width:0}
+  input[type=number],input[type=text],input[type=password],select,textarea{
+    font:inherit;color:var(--ink);background:#fff;
+    border:1px solid var(--line-strong);border-radius:6px;
+    padding:0 9px;height:32px;min-width:0;width:100%;
+  }
+  .row input,.row select{flex:1}
+  textarea{height:auto;padding:8px 9px;line-height:1.55;resize:vertical}
+  input:focus,select:focus,textarea:focus{
+    outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(47,111,178,.16);
+  }
+  input:disabled{background:#eef2f6;color:var(--faint)}
+  input[type=checkbox]{width:16px;height:16px;flex:none;accent-color:var(--blue);cursor:pointer;margin:0}
+  select{cursor:pointer}
+
+  /* ---------- 按钮 ---------- */
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .btns .btn{flex:1}
+  .btns .btn.wide{flex:1 1 100%}
+  .btn{
+    font:inherit;font-size:13px;line-height:32px;height:34px;padding:0 14px;border-radius:7px;cursor:pointer;
+    border:1px solid var(--blue);background:var(--blue);color:#fff;white-space:nowrap;
+  }
+  .btn:hover{background:#2a639e;border-color:#2a639e}
+  .btn:active{background:var(--blue-dark);border-color:var(--blue-dark)}
+  .btn.secondary{background:#fff;border-color:var(--line-strong);color:#33506e}
+  .btn.secondary:hover{background:var(--blue-soft);border-color:#a9c4de;color:var(--blue-dark)}
+  .btn.secondary:active{background:#e2edf8}
+  .btn:disabled{background:#d9e2ec;border-color:#d9e2ec;color:#8fa1b1;cursor:default}
+  .btn.secondary:disabled{background:#f0f3f7;border-color:var(--line);color:var(--faint)}
+  .btn:focus-visible,.tabs button:focus-visible{outline:2px solid rgba(47,111,178,.55);outline-offset:1px}
+
+  /* ---------- 说明与状态 ---------- */
+  .hint{color:var(--muted);font-size:12px;line-height:1.7}
+  .note{
+    color:var(--ink-2);font-size:12px;line-height:1.7;
+    background:#f7fafc;border:1px solid var(--line);border-radius:8px;padding:9px 11px;
+  }
+  .note b{color:var(--ink)}
+  #status,#photoStatus,#calcStatus,#redStatus,#wcalcStatus,#reportStatus,#aiStatus{
+    white-space:pre-wrap;word-break:break-all;font-size:12.5px;line-height:1.65;
+    border:1px solid var(--blue-line);border-left:3px solid var(--blue);
+    background:var(--blue-soft);color:#2c567f;border-radius:7px;
+    padding:8px 11px;margin-top:12px;
+  }
+  #status:empty,#photoStatus:empty,#calcStatus:empty,#redStatus:empty,#wcalcStatus:empty,#reportStatus:empty,#aiStatus:empty{display:none}
+  #status.ok,#photoStatus.ok,#calcStatus.ok,#redStatus.ok,#wcalcStatus.ok,#reportStatus.ok,#aiStatus.ok{
+    background:var(--ok-bg);border-color:var(--ok-line);border-left-color:#3d9d63;color:var(--ok-ink);
+  }
+  #status.warn,#photoStatus.warn,#calcStatus.warn,#redStatus.warn,#wcalcStatus.warn,#reportStatus.warn,#aiStatus.warn{
+    background:var(--warn-bg);border-color:var(--warn-line);border-left-color:#d9a514;color:var(--warn-ink);
+  }
+  #status.err,#photoStatus.err,#calcStatus.err,#redStatus.err,#wcalcStatus.err,#reportStatus.err,#aiStatus.err{
+    background:var(--err-bg);border-color:var(--err-line);border-left-color:#d64545;color:var(--err-ink);
+  }
+
+  /* ---------- 随机数结果 ---------- */
+  #preview{
+    white-space:pre-wrap;word-break:break-all;
+    font-family:Consolas,"Microsoft YaHei",monospace;font-size:13px;line-height:1.7;
+    background:#f8fafc;border:1px solid var(--line);border-radius:8px;
+    padding:10px 12px;min-height:44px;color:var(--ink);
+  }
+
+  /* ---------- 照片列表 ---------- */
+  #photoList{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  #photoList:empty{display:none}
+  .photo{border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff;content-visibility:auto;contain-intrinsic-size:auto 150px}
+  .photo img{width:100%;height:92px;object-fit:contain;background:#eef2f6;border-radius:6px;cursor:pointer;display:block}
+  .photo .noimg{
+    height:92px;display:flex;align-items:center;justify-content:center;background:#eef2f6;
+    color:var(--muted);cursor:pointer;text-align:center;padding:4px;border-radius:6px;font-size:12px;
+  }
+  .photo .meta{font-size:11.5px;color:var(--ink-2);margin-top:7px;line-height:1.6}
+  .photo .meta label{cursor:pointer;font-weight:600;color:var(--ink)}
+  .photo .meta input[type=checkbox]{vertical-align:-3px;margin-right:2px}
+  .tag{
+    display:inline-block;background:#fdf3d7;color:#8a6100;border:1px solid #f0dfa8;
+    border-radius:20px;padding:0 7px;margin-left:5px;font-size:11px;line-height:1.7;vertical-align:1px;
+  }
+
+  /* ---------- 计算表 ---------- */
+  #calcTemplate{
+    font-size:13.5px;font-weight:700;color:var(--blue-dark);line-height:1.6;word-break:break-all;
+    background:var(--blue-soft);border:1px solid var(--blue-line);border-radius:8px;padding:10px 12px;
+  }
+  #calcPreview{
+    width:100%;height:150px;margin-top:0;
+    font-family:Consolas,monospace;font-size:12px;white-space:pre;background:#fbfcfe;
+  }
+  /* 文字内嵌计算表：上参数、下生成数据预览表 */
+  .seg{display:flex;gap:3px;background:#e4ebf2;border:1px solid var(--line);border-radius:9px;padding:3px}
+  .seg button{
+    flex:1;min-width:0;padding:6px 2px;border:0;border-radius:6px;background:transparent;
+    font:inherit;font-size:12.5px;line-height:20px;color:var(--ink-2);cursor:pointer;white-space:nowrap;
+  }
+  .seg button:hover{color:var(--blue-dark)}
+  .seg button.on{background:#fff;color:var(--blue-dark);font-weight:700}
+  #wcalcPreviewWrap{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+  #wcalcPreviewWrap:empty{display:none}
+  .dataTable{width:100%;border-collapse:collapse;font-size:12.5px}
+  .dataTable th{
+    background:#eef2f6;color:var(--ink-2);font-weight:700;text-align:center;
+    padding:6px 4px;border-bottom:1px solid var(--line-strong);white-space:nowrap;
+    position:sticky;top:0;
+  }
+  .dataTable td{
+    padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;
+    font-family:Consolas,"Microsoft YaHei",monospace;color:var(--ink);white-space:nowrap;
+  }
+  .dataTable tr:last-child td{border-bottom:0}
+  .dataTable td.idx{text-align:center;color:var(--faint);font-family:inherit;width:34px}
+
+  /* ---------- 标红列表 ---------- */
+  #redList{max-height:52vh;overflow-y:auto;margin-top:12px;content-visibility:auto}
+  #redList:empty{display:none}
+  .redTable{width:100%;border-collapse:separate;border-spacing:0 8px}
+  .redTable td{padding:0;vertical-align:top}
+  .redTable tr td.redOrig{
+    background:#fdf4f4;border:1px solid #f3d7d7;border-right:0;
+    border-radius:8px 0 0 0;padding:8px 11px;
+  }
+  .redTable tr td.redCount{
+    background:#fdf4f4;border:1px solid #f3d7d7;border-left:0;
+    border-radius:0 8px 0 0;padding:8px 11px 8px 0;
+  }
+  .redTable tr td[colspan]{
+    background:#fff;border:1px solid var(--line);border-top:0;
+    border-radius:0 0 8px 8px;padding:8px;
+  }
+  .redOrig{color:#e60000;word-break:break-all;white-space:pre-wrap;line-height:1.6;font-weight:600}
+  .redCount{width:62px;color:var(--muted);font-size:12px;white-space:nowrap;text-align:right}
+  .redTable input[type=text]{width:100%}
+
+  /* ---------- 报告汇总 ---------- */
+  #reportWrap{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:12px}
+  #reportWrap:empty{display:none}
+  .reportTable{border-collapse:collapse;font-size:12.5px;min-width:880px;width:100%}
+  .reportTable th{
+    background:#eef2f6;color:var(--ink-2);font-weight:700;text-align:center;white-space:nowrap;
+    padding:6px 6px;border-bottom:1px solid var(--line-strong);position:sticky;top:0;z-index:1;
+  }
+  .reportTable td{padding:3px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .reportTable tr:last-child td{border-bottom:0}
+  .reportTable input[type=text]{
+    height:28px;padding:0 6px;border-color:transparent;background:transparent;font-size:12.5px;
+  }
+  .reportTable input[type=text]:hover{border-color:var(--line-strong)}
+  .reportTable input[type=text]:focus{border-color:var(--blue);background:#fff}
+  .reportTable input.miss{background:#fdeeee;border-color:#f0bcbc}
+  .reportTable td.idx{text-align:center;color:var(--faint);width:30px}
+  .reportTable td.del{width:34px;text-align:center}
+  .reportTable .delBtn{
+    border:0;background:transparent;color:var(--faint);cursor:pointer;font:inherit;
+    font-size:14px;line-height:1;padding:4px 6px;border-radius:5px;
+  }
+  .reportTable .delBtn:hover{color:var(--err-ink);background:var(--err-bg)}
+
+  /* ---------- AI助手 ---------- */
+  .aiSettingsHead{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+  .aiSettingsHead .grow{flex:1;min-width:0;font-weight:700;color:var(--ink-2);font-size:12.5px}
+  .aiSettingsHead .chev{color:var(--muted);font-size:12px}
+  #aiChat{max-height:46vh;overflow-y:auto;margin-top:4px;padding-right:2px}
+  #aiChat:empty{display:none}
+  .aiMsg{margin:10px 0}
+  .aiMsg .who{font-size:11.5px;color:var(--muted);margin-bottom:4px;font-weight:700}
+  .aiMsg .bubble{
+    white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:13px;
+    border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#f8fafc;
+  }
+  .aiMsg.me .bubble{background:var(--blue-soft);border-color:var(--blue-line)}
+  .aiMsg .think{color:var(--muted);font-size:12px;white-space:pre-wrap;word-break:break-word;
+    border:1px dashed var(--line-strong);border-radius:8px;padding:7px 10px;margin-bottom:6px;background:#fff}
+  .aiMsg .think summary{cursor:pointer;color:var(--ink-2)}
+  .aiMsg .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+  .aiMsg .acts .btn{height:29px;line-height:27px;font-size:12.5px;padding:0 11px;flex:none}
+  .aiMsg .usage{font-size:11.5px;color:var(--faint);margin-top:5px}
+  .aiQuick{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
+  .aiQuick .btn{flex:1 1 46%;height:31px;line-height:29px;font-size:12.5px;padding:0 6px}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="appbar-title"><span class="bar"></span>工作工具</div>
+  <div class="appbar-sub">随机数 · 计算表 · 标红替换 · 照片尺寸 · 报告汇总 · AI助手</div>
+</header>
+<nav class="tabs">
+  <button id="tabRandom" class="on">随机数</button>
+  <button id="tabCalc">计算表</button>
+  <button id="tabRed">标红替换</button>
+  <button id="tabPhoto">照片尺寸</button>
+  <button id="tabReport">报告汇总</button>
+  <button id="tabAi">AI助手</button>
+</nav>
+
+<section id="paneRandom" class="card">
+  <div class="group-title">参数设置</div>
+  <div class="row2">
+    <div class="field"><label for="min">最小值</label><input id="min" type="text" inputmode="decimal" value="1"></div>
+    <div class="field"><label for="max">最大值</label><input id="max" type="text" inputmode="decimal" value="100"></div>
+  </div>
+  <div class="row2">
+    <div class="field"><label for="decimals">小数位数</label><input id="decimals" type="number" min="0" max="6" step="1" value="2"></div>
+    <div class="field"><label for="count">生成数量</label><input id="count" type="number" min="1" max="10000" step="1" value="1"></div>
+  </div>
+  <div class="checkrow">
+    <input id="useStep" type="checkbox"><label for="useStep">限制步长</label>
+    <span class="grow"><input id="step" type="text" inputmode="decimal" value="0.05" disabled></span>
+  </div>
+  <div class="checkrow">
+    <input id="allowRepeat" type="checkbox" checked><label for="allowRepeat">允许重复</label>
+  </div>
+  <div class="row" id="sepRow"><label for="separator">分隔方式</label>
+    <select id="separator"><option value=" ">空格</option><option value=", ">逗号</option><option value="&#10;">换行</option></select>
+  </div>
+  <div class="hint" id="randomHint"></div>
+  <div class="btns">
+    <button class="btn secondary" id="btnPreview">预览 / 重新生成</button>
+    <button class="btn" id="btnInsert">插入 / 填充</button>
+  </div>
+  <div class="group-title">结果预览</div>
+  <div id="preview">点“预览 / 重新生成”查看结果。</div>
+  <div id="status"></div>
+</section>
+
+<section id="paneRed" class="card" style="display:none">
+  <div class="note">扫描正文和文档表格中<b>纯红色</b>字体（不含页眉页脚、文本框；深红等其他红色不算），相同内容归为一类。每类上面一行是标红原文，下面一行填替换成什么，<b>留空则跳过该类不替换</b>。点“确定替换”后全部相同处一键换掉，新文字仍保持红色方便查阅。</div>
+  <div class="btns">
+    <button class="btn secondary" id="btnRedScan">扫描标红文字</button>
+    <button class="btn" id="btnRedApply">确定替换</button>
+  </div>
+  <div id="redStatus">尚未扫描。</div>
+  <div id="redList"></div>
+</section>
+
+<section id="paneCalc" class="card" style="display:none">
+  <!-- WPS 文字：侧边栏内嵌计算表（上填数据、下生成数据） -->
+  <div id="calcWord" style="display:none">
+    <div class="group-title">填数据</div>
+    <div class="row"><label for="wcalcType">计算类型</label>
+      <select id="wcalcType">
+        <option value="rebound">回弹计算</option>
+        <option value="brick">烧结砖 / 多孔砖</option>
+        <option value="mortar">砂浆</option>
+      </select>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="wcalcMin">实测最低</label><input id="wcalcMin" type="text" inputmode="decimal" value="33"></div>
+      <div class="field"><label for="wcalcMax">实测最高</label><input id="wcalcMax" type="text" inputmode="decimal" value="47"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="wcalcGroups">组数（生成行数）</label><input id="wcalcGroups" type="number" min="1" max="200" step="1" value="13"></div>
+      <div class="field" id="wcalcCarbonField" style="display:none"><label for="wcalcCarbon">碳化深度</label><input id="wcalcCarbon" type="text" inputmode="decimal" value="3"></div>
+    </div>
+    <div class="hint" id="wcalcNote"></div>
+    <div class="btns">
+      <button class="btn wide" id="btnWcalcGen">生成数据</button>
+    </div>
+    <div class="group-title">生成数据</div>
+    <div id="wcalcPreviewWrap"></div>
+    <div class="hint" id="wcalcFillHint" style="margin-top:8px">先点进文档表格要填的第一个格子，再选填入方式点“填入文档表格”。</div>
+    <div class="seg" id="wcalcMode" style="margin-top:8px">
+      <button id="wcalcModeGrid" class="on">按行列填入</button>
+      <button id="wcalcModeRow">填入一行</button>
+      <button id="wcalcModeCol">填入一列</button>
+    </div>
+    <div class="btns">
+      <button class="btn" id="btnWcalcFill">填入文档表格</button>
+      <button class="btn secondary" id="btnWcalcCopy">复制数据</button>
+    </div>
+    <div id="wcalcStatus"></div>
+  </div>
+  <!-- WPS 表格：识别原 Excel 计算表生成并复制红框 -->
+  <div id="calcEt">
+  <div id="calcTemplate">正在识别当前工作表…</div>
+  <div class="group-title">黑框输入</div>
+  <div class="row2">
+    <div class="field"><label for="calcMin">实测最低</label><input id="calcMin" type="text" disabled inputmode="decimal" value=""></div>
+    <div class="field"><label for="calcMax">实测最高</label><input id="calcMax" type="text" disabled inputmode="decimal" value=""></div>
+  </div>
+  <div class="row" id="calcCarbonRow" style="display:none"><label for="calcCarbon">一键碳化深度</label><input id="calcCarbon" type="text" disabled inputmode="decimal" value=""></div>
+  <div class="note">生成会把原始测点冻结为固定数值（不再是随机公式），实际最低、最高保证正好等于上面填的端点；之后手动改黑框不会再自动变化，要换一批请重新点“生成并复制红框数据”。建议先把计算表另存一份副本再生成。红框数据复制为纯数值，可直接粘贴进 WPS 文字文档的表格逐格落位。</div>
+  <div class="btns">
+    <button class="btn wide" id="btnCalcGen">生成并复制红框数据</button>
+    <button class="btn secondary" id="btnCalcCopy">仅复制红框数据</button>
+    <button class="btn secondary" id="btnCalcRefresh">重新识别</button>
+  </div>
+  <div class="group-title">红框数据预览</div>
+  <textarea id="calcPreview" readonly placeholder="红框数据预览会显示在这里；若自动复制失败，可点进框里全选手动复制。"></textarea>
+  <div id="calcStatus"></div>
+  </div>
+</section>
+
+<section id="panePhoto" class="card" style="display:none">
+  <div class="group-title">目标尺寸</div>
+  <div class="row2">
+    <div class="field"><label for="photoW">宽度 (cm)</label><input id="photoW" type="number" min="0.1" max="100" step="0.01" value="14"></div>
+    <div class="field"><label for="photoH">高度 (cm)</label><input id="photoH" type="number" min="0.1" max="100" step="0.01" value="11"></div>
+  </div>
+  <div class="note">扫描正文全部图片（不含页眉页脚），勾选后直接拉伸到目标宽高，可能变形。点缩略图可定位到文档中的图片。</div>
+  <div class="btns">
+    <button class="btn wide" id="btnScan">扫描文档照片</button>
+    <button class="btn secondary" id="btnAll">全选</button>
+    <button class="btn secondary" id="btnInvert">反选</button>
+    <button class="btn secondary" id="btnClear">清空</button>
+  </div>
+  <div id="photoStatus">尚未扫描。</div>
+  <div id="photoList"></div>
+  <div class="btns"><button class="btn wide" id="btnApply">应用到勾选照片</button></div>
+</section>
+
+
+<section id="paneReport" class="card" style="display:none">
+  <div class="note">批量选多份 Word 报告（.doc/.docx），逐份<b>只读</b>提取<b>报告名、项目名称（工程名称）、工程地点、鉴定项目、委托单位、委托人、检测日期、报告落款日期</b>，一行一份报告；<b>优先提取报告首页（封面）</b>的工程名称、工程地点、鉴定项目、委托单位、检测日期，封面底部无标签的中文数字日期（如“二0二六年十二月二十二日”）会认作落款日期。原文件不会被修改。提取结果在下表预览，<b>红底格子是没找到的项</b>，可直接点进去补填或改错，再导出 Excel。扫描图片/PDF 报告没有文字可读，提取不了。</div>
+  <div class="btns">
+    <button class="btn" id="btnReportPick">选择报告文件（多选）</button>
+    <button class="btn secondary" id="btnReportFolder">选文件夹</button>
+  </div>
+  <div class="btns">
+    <button class="btn secondary" id="btnReportCurrent">提取当前文档</button>
+    <button class="btn secondary" id="btnReportCancel" disabled>取消处理</button>
+  </div>
+  <div id="reportStatus">尚未提取。点“选择报告文件”一次选多份报告，或打开一份报告点“提取当前文档”。</div>
+  <div id="reportWrap"></div>
+  <div class="btns">
+    <button class="btn" id="btnReportExport">导出 Excel</button>
+    <button class="btn secondary" id="btnReportCopy">复制表格</button>
+    <button class="btn secondary" id="btnReportClear">清空重来</button>
+  </div>
+</section>
+
+
+<section id="paneAi" class="card" style="display:none">
+  <div class="aiSettingsHead" id="aiSettingsHead">
+    <span class="grow">接口设置（DeepSeek）</span><span class="chev" id="aiSettingsChev">收起 ▴</span>
+  </div>
+  <div id="aiSettingsBody">
+    <div class="row"><label for="aiBase">接口地址</label><input id="aiBase" type="text" value="https://api.deepseek.com" spellcheck="false"></div>
+    <div class="row"><label for="aiKey">API 密钥</label><input id="aiKey" type="password" placeholder="填 DeepSeek 平台申请的 sk- 密钥" spellcheck="false" autocomplete="off"></div>
+    <div class="btns" style="margin-top:6px">
+      <button class="btn secondary" id="btnAiKeyToggle">显示密钥</button>
+      <button class="btn secondary" id="btnAiKeyClear">清除密钥</button>
+    </div>
+    <div class="btns">
+      <button class="btn" id="btnAiModels">获取可用模型</button>
+      <button class="btn secondary" id="btnAiTest">测试连接</button>
+    </div>
+    <div class="row"><label for="aiModel">选择模型</label><select id="aiModel"><option value="">先填密钥，点“获取可用模型”</option></select></div>
+    <div class="row"><label for="aiModelManual">手动填模型</label><input id="aiModelManual" type="text" placeholder="可留空；填了以这里为准" spellcheck="false"></div>
+    <div class="hint">流程：填密钥 → 获取可用模型 → 自己选 Flash（快、便宜）或 Pro（强、贵）→ 测试连接。密钥只保存在这台电脑上，不进安装包。</div>
+  </div>
+  <div class="note" style="margin-top:12px">分析时<b>文档内容会发送到 DeepSeek 服务器</b>，涉密文档慎用；费用按用量从你的 DeepSeek 账户扣除。AI 回复不会自动改文档，点回复下的按钮才会替换/插入，改错 Ctrl+Z 一步撤销。</div>
+  <div class="group-title">带哪部分文档</div>
+  <div class="seg" id="aiScope">
+    <button id="aiScopeFull" class="on">全文</button>
+    <button id="aiScopeSel">选中文字</button>
+    <button id="aiScopeNone">不带文档</button>
+  </div>
+  <div class="aiQuick">
+    <button class="btn secondary" id="aiQuickAnalyze">分析全文</button>
+    <button class="btn secondary" id="aiQuickSummary">总结要点</button>
+    <button class="btn secondary" id="aiQuickProofread">检查错别字病句</button>
+    <button class="btn secondary" id="aiQuickPolish">润色选中文字</button>
+  </div>
+  <div class="group-title">对话</div>
+  <div id="aiChat"></div>
+  <div class="hint" id="aiChatHint">还没有对话。点上面的快捷按钮，或在下面打字提问（会带上所选范围的文档内容）。</div>
+  <textarea id="aiInput" rows="3" placeholder="问 AI，例如：这份报告的结论部分有什么问题？（Ctrl+Enter 发送）" style="margin-top:10px"></textarea>
+  <div class="btns">
+    <button class="btn" id="btnAiSend">发送</button>
+    <button class="btn secondary" id="btnAiStop" disabled>停止生成</button>
+    <button class="btn secondary" id="btnAiClearChat">清空对话</button>
+  </div>
+  <div id="aiStatus"></div>
+</section>
+
+<script src="../js/random.js"></script>
+<script src="../js/calc.js"></script>
+<script src="../js/red.js"></script>
+<script src="../js/report.js"></script>
+<script src="../js/ai.js"></script>
+<script src="../js/taskpane.js"></script>
+</body>
+</html>

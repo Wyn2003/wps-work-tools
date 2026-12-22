@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnAddinLoad">
+  <ribbon startFromScratch="false">
+    <tabs>
+      <tab id="wpsWorkToolsTab" label="工作工具">
+        <group id="wpsWorkToolsGroup" label="工作工具">
+          <button id="btnRandom" label="随机数" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
+          <button id="btnCalc" label="计算表" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
+          <button id="btnRedReplace" label="标红替换" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
+          <button id="btnPhotoSize" label="照片统一尺寸" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
+          <button id="btnReport" label="报告汇总" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
+          <button id="btnAi" label="AI助手" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>
