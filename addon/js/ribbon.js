@@ -50,7 +50,7 @@ function WWT_OpenPane(tab) {
         if (!pane) {
             pane = app.CreateTaskPane(url)
             WWT_StorageSet("WpsWorkTools_taskpane_id", pane.ID)
-            try { pane.Width = 380 } catch (e4) {}
+            try { pane.Width = 420 } catch (e4) {}
             try {
                 var dock = (window.Application.Enum && window.Application.Enum.msoCTPDockPositionRight !== undefined)
                     ? window.Application.Enum.msoCTPDockPositionRight
@@ -58,6 +58,7 @@ function WWT_OpenPane(tab) {
                 pane.DockPosition = dock
             } catch (e5) {}
         }
+        try { if ((tab || "random") === "photo" && pane.Width < 400) pane.Width = 420 } catch (e6) {}
         pane.Visible = true
     } catch (err) {
         alert("打开工作工具面板失败：" + (err && err.message ? err.message : err))
@@ -82,6 +83,9 @@ function OnAction(control) {
         case "btnReport":
             WWT_OpenPane("report")
             break
+        case "btnPrefix":
+            WWT_OpenPane("prefix")
+            break
         case "btnAi":
             WWT_OpenPane("ai")
             break
@@ -104,6 +108,8 @@ function GetImage(control) {
             return "images/photo.svg"
         case "btnReport":
             return "images/report.svg"
+        case "btnPrefix":
+            return "images/prefix.svg"
         case "btnAi":
             return "images/ai.svg"
         default:

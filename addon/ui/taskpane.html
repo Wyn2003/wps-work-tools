@@ -102,20 +102,20 @@
     background:#f7fafc;border:1px solid var(--line);border-radius:8px;padding:9px 11px;
   }
   .note b{color:var(--ink)}
-  #status,#photoStatus,#calcStatus,#redStatus,#wcalcStatus,#reportStatus,#aiStatus,#settingsStatus{
+  #status,#photoStatus,#calcStatus,#redStatus,#wcalcStatus,#reportStatus,#aiStatus,#settingsStatus,#prefixStatus{
     white-space:pre-wrap;word-break:break-all;font-size:12.5px;line-height:1.65;
     border:1px solid var(--blue-line);border-left:3px solid var(--blue);
     background:var(--blue-soft);color:#2c567f;border-radius:7px;
     padding:8px 11px;margin-top:12px;
   }
-  #status:empty,#photoStatus:empty,#calcStatus:empty,#redStatus:empty,#wcalcStatus:empty,#reportStatus:empty,#aiStatus,#settingsStatus:empty{display:none}
-  #status.ok,#photoStatus.ok,#calcStatus.ok,#redStatus.ok,#wcalcStatus.ok,#reportStatus.ok,#aiStatus,#settingsStatus.ok{
+  #status:empty,#photoStatus:empty,#calcStatus:empty,#redStatus:empty,#wcalcStatus:empty,#reportStatus:empty,#aiStatus,#settingsStatus,#prefixStatus:empty{display:none}
+  #status.ok,#photoStatus.ok,#calcStatus.ok,#redStatus.ok,#wcalcStatus.ok,#reportStatus.ok,#aiStatus,#settingsStatus,#prefixStatus.ok{
     background:var(--ok-bg);border-color:var(--ok-line);border-left-color:#3d9d63;color:var(--ok-ink);
   }
-  #status.warn,#photoStatus.warn,#calcStatus.warn,#redStatus.warn,#wcalcStatus.warn,#reportStatus.warn,#aiStatus,#settingsStatus.warn{
+  #status.warn,#photoStatus.warn,#calcStatus.warn,#redStatus.warn,#wcalcStatus.warn,#reportStatus.warn,#aiStatus,#settingsStatus,#prefixStatus.warn{
     background:var(--warn-bg);border-color:var(--warn-line);border-left-color:#d9a514;color:var(--warn-ink);
   }
-  #status.err,#photoStatus.err,#calcStatus.err,#redStatus.err,#wcalcStatus.err,#reportStatus.err,#aiStatus,#settingsStatus.err{
+  #status.err,#photoStatus.err,#calcStatus.err,#redStatus.err,#wcalcStatus.err,#reportStatus.err,#aiStatus,#settingsStatus,#prefixStatus.err{
     background:var(--err-bg);border-color:var(--err-line);border-left-color:#d64545;color:var(--err-ink);
   }
 
@@ -128,15 +128,15 @@
   }
 
   /* ---------- 照片列表 ---------- */
-  #photoList{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  #photoList{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
   #photoList:empty{display:none}
-  .photo{border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff;content-visibility:auto;contain-intrinsic-size:auto 150px}
+  .photo{min-width:0;border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff;content-visibility:auto;contain-intrinsic-size:auto 150px}
   .photo img{width:100%;height:92px;object-fit:contain;background:#eef2f6;border-radius:6px;cursor:pointer;display:block}
   .photo .noimg{
     height:92px;display:flex;align-items:center;justify-content:center;background:#eef2f6;
     color:var(--muted);cursor:pointer;text-align:center;padding:4px;border-radius:6px;font-size:12px;
   }
-  .photo .meta{font-size:11.5px;color:var(--ink-2);margin-top:7px;line-height:1.6}
+  .photo .meta{font-size:11.5px;color:var(--ink-2);margin-top:7px;line-height:1.6;overflow-wrap:anywhere}
   .photo .meta label{cursor:pointer;font-weight:600;color:var(--ink)}
   .photo .meta input[type=checkbox]{vertical-align:-3px;margin-right:2px}
   .tag{
@@ -255,7 +255,7 @@
 <body>
 <header class="appbar">
   <div class="appbar-title"><span class="bar"></span>工作工具</div>
-  <div class="appbar-sub">随机数 · 计算表 · 标红替换 · 照片尺寸 · 报告汇总 · AI助手 · 设置</div>
+  <div class="appbar-sub">随机数 · 计算表 · 标红替换 · 照片尺寸 · 报告汇总 · AI助手 · 加前缀 · 设置</div>
 </header>
 <nav class="tabs">
   <button id="tabRandom" class="on">随机数</button>
@@ -264,6 +264,7 @@
   <button id="tabPhoto">照片尺寸</button>
   <button id="tabReport">报告汇总</button>
   <button id="tabAi">AI助手</button>
+  <button id="tabPrefix">加前缀</button>
   <button id="tabSettings">设置</button>
 </nav>
 
@@ -431,6 +432,16 @@
   <div id="aiStatus"></div>
 </section>
 
+<section id="panePrefix" class="card" style="display:none">
+  <div class="note">先在文档或表格里<b>选中要处理的行</b>，再填前缀和间隔，点“添加前缀”。从选中的<b>第一行</b>开始，每隔几行在行首加一次：间隔填 1 是每行都加，填 3 是第 1、4、7…行加。已经以该前缀开头的行会自动跳过，不会重复添加。</div>
+  <div class="group-title">前缀设置</div>
+  <div class="row"><label for="prefixText">前缀名称</label><input id="prefixText" type="text" placeholder="例如：检测-、项目：、★ " spellcheck="false"></div>
+  <div class="row"><label for="prefixInterval">每隔几行</label><input id="prefixInterval" type="number" min="1" max="1000" step="1" value="1"></div>
+  <div class="hint" id="prefixHint"></div>
+  <div class="btns"><button class="btn wide" id="btnPrefixApply">添加前缀</button></div>
+  <div id="prefixStatus"></div>
+</section>
+
 <section id="paneSettings" class="card" style="display:none">
   <div class="group-title">AI 模型配置（DeepSeek）</div>
     <div class="row"><label for="aiBase">接口地址</label><input id="aiBase" type="text" value="https://api.deepseek.com" spellcheck="false"></div>
@@ -451,9 +462,9 @@
   <div class="aboutName">WPS 工作工具插件</div>
   <div class="aboutText">为日常文档工作做的小工具集，内嵌在 WPS 文字与 WPS 表格侧边栏：随机数生成、计算表、标红替换、照片统一尺寸、报告汇总和 AI助手。参数由你决定，工具负责扫描、预览和批量执行；除你主动使用 AI 分析外，文档都在本机处理，AI 密钥只保存在这台电脑上。</div>
   <div class="group-title">版本信息</div>
-  <div class="kv"><span class="k">当前版本</span><span class="v">v1.6.0</span></div>
+  <div class="kv"><span class="k">当前版本</span><span class="v">v1.7.0</span></div>
   <div class="kv"><span class="k">发布日期</span><span class="v">2026-12-23</span></div>
-  <div class="kv"><span class="k">本版更新</span><span class="v">新增独立“设置”页：AI 模型配置、关于我们与版本信息集中在此；AI助手页只保留对话。</span></div>
+  <div class="kv"><span class="k">本版更新</span><span class="v">修复文档表格多行随机数逐格填入；新增“加前缀”（选中行每隔几行加指定前缀）；照片列表自适应面板宽度；安装时预先写入加载项启用状态，减少每次启动的加载提示。</span></div>
   <div class="kv"><span class="k">适用环境</span><span class="v">Windows 版 WPS Office（WPS 文字 / WPS 表格）</span></div>
   <div class="kv"><span class="k">项目主页</span><span class="v">github.com/Wyn2003/wps-work-tools</span></div>
 </section>

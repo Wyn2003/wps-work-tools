@@ -9,6 +9,7 @@
           <button id="btnRedReplace" label="标红替换" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
           <button id="btnPhotoSize" label="照片统一尺寸" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
           <button id="btnReport" label="报告汇总" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
+          <button id="btnPrefix" label="加前缀" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
           <button id="btnAi" label="AI助手" size="large" onAction="OnAction" getEnabled="OnGetEnabled" getImage="GetImage" getVisible="OnGetVisible"/>
         </group>
       </tab>

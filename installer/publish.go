@@ -13,7 +13,7 @@ import (
 
 const (
 	addinName    = "WpsWorkTools"
-	addinVersion = "1.6.0"
+	addinVersion = "1.7.0"
 	addinFolder  = addinName + "_" + addinVersion
 )
 
@@ -69,17 +69,20 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// updateAuthAddin enables/disables our addin in authaddin.json only when the
-// file already exists and parses; other addins are preserved. Missing or
-// unparseable file is left alone (WPS will prompt for trust on first launch).
+// updateAuthAddin enables/disables our addin in authaddin.json; other addins
+// are preserved. On install a missing file is created with our addin enabled,
+// so WPS does not ask to allow loading on every startup. An unparseable
+// existing file is left alone.
 func updateAuthAddin(dir string, install bool) error {
 	path := filepath.Join(dir, "authaddin.json")
 	data, err := os.ReadFile(path)
+	root := map[string]interface{}{}
 	if err != nil {
-		return nil
-	}
-	var root map[string]interface{}
-	if json.Unmarshal(data, &root) != nil {
+		if !install {
+			return nil
+		}
+		// File missing: create it below with our addin enabled.
+	} else if json.Unmarshal(data, &root) != nil {
 		return nil
 	}
 	changed := false

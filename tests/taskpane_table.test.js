@@ -85,8 +85,9 @@ ok('多格选区逐格填充7格', () => {
   insert();
   assert.strictEqual(cellWrites.length, 7, '应逐格写入7次');
   assert.strictEqual(selRangeText, null, '不应再写入选区整体');
-  cellWrites.forEach((w, i) => {
-    assert.strictEqual(w.start, i * 10);
+  assert.deepStrictEqual(cellWrites.map(w => w.start), [60, 50, 40, 30, 20, 10, 0], '应从最后一格往前写，防偏移挪动挤进同一行');
+  cellWrites.forEach((w) => {
+    const i = w.start / 10;
     assert.strictEqual(w.end, i * 10 + 4, '应保留段落+单元格结束标记(end-2)');
     assert.strictEqual(w.text, shown[i], '填入值应与预览一致');
     assert.ok(!/\n/.test(w.text), '每格只有一个数');
@@ -117,7 +118,7 @@ ok('合并单元格去重', () => {
   getEl('count').value = '3';
   insert();
   assert.strictEqual(cellWrites.length, 3, '合并格只填一次');
-  assert.deepStrictEqual(cellWrites.map(w => w.start), [0, 20, 30]);
+  assert.deepStrictEqual(cellWrites.map(w => w.start), [30, 20, 0]);
 });
 
 /* 4) 单格内光标：回退原行为（分隔符拼接插入选区） */

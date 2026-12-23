@@ -158,6 +158,7 @@
     $('paneReport').style.display = tab === 'report' ? '' : 'none';
     $('paneAi').style.display = tab === 'ai' ? '' : 'none';
     $('paneSettings').style.display = tab === 'settings' ? '' : 'none';
+    $('panePrefix').style.display = tab === 'prefix' ? '' : 'none';
     $('tabRandom').className = tab === 'random' ? 'on' : '';
     $('tabRed').className = tab === 'red' ? 'on' : '';
     $('tabCalc').className = tab === 'calc' ? 'on' : '';
@@ -165,6 +166,7 @@
     $('tabReport').className = tab === 'report' ? 'on' : '';
     $('tabAi').className = tab === 'ai' ? 'on' : '';
     $('tabSettings').className = tab === 'settings' ? 'on' : '';
+    $('tabPrefix').className = tab === 'prefix' ? 'on' : '';
     if (tab !== lastStoredTab) { storageSet('WpsWorkTools_active_tab', tab); lastStoredTab = tab; }
     if (tab === 'calc' && HOST === 'et') refreshCalc(false);
     if (tab === 'calc' && HOST !== 'et') initWordCalc();
@@ -178,6 +180,7 @@
   $('tabReport').onclick = function () { showTab('report'); };
   $('tabAi').onclick = function () { showTab('ai'); };
   $('tabSettings').onclick = function () { showTab('settings'); };
+  $('tabPrefix').onclick = function () { showTab('prefix'); };
   if (HOST === 'et') {
     $('tabPhoto').style.display = 'none';
     $('tabRed').style.display = 'none';
@@ -186,10 +189,12 @@
     $('calcWord').style.display = 'none';
     $('calcEt').style.display = '';
     $('sepRow').style.display = 'none';
+    $('prefixHint').textContent = '表格模式：选中几行后，在选中区域第一列的对应行单元格内容前加前缀（数字会变成带前缀的文字）。';
     $('randomHint').textContent = '表格模式：选中一片单元格后逐格填入；只选一个单元格且数量大于 1 时从该格向下填。选区多于 1 格时以选区格数为准。';
   } else {
     $('calcWord').style.display = '';
     $('calcEt').style.display = 'none';
+    $('prefixHint').textContent = '文字模式：选中文档表格的几行时加在每行第一个选中单元格的行首；选中普通段落时加在段落开头。';
     $('randomHint').textContent = '文字模式：选中表格多个单元格时逐格填入（每格一个，以选区格数为准）；单格内插入光标处，选中文字时替换选中的内容。';
   }
 
@@ -298,64 +303,85 @@
     return { cells: cells, count: cells.length, mergedSkipped: mergedSkipped };
   }
 
-  /* 文字模式表格多格选区格数（预览用，不逐格枚举） */
-  function wpsTableCount() {
-    var a = app();
-    if (!a || !a.ActiveDocument) return 0;
-    var sel = a.Selection;
-    if (!sel) return 0;
-    var inTable = false;
-    try { inTable = !!sel.Information(enumVal('wdWithInTable', 12)); } catch (e) { inTable = false; }
-    if (!inTable) return 0;
-    var n = 0;
-    try { n = sel.Cells.Count; } catch (e2) {
-      throw new Error('无法读取表格选区单元格，请重新选中要填充的单元格后再试');
-    }
-    if (n > 10000) throw new Error('选区共 ' + n + ' 格，一次最多填充 10000 格，请缩小选区');
-    return n || 0;
-  }
-
-  /* 文字模式表格多格选区：选区覆盖 >1 个单元格时逐格填充。
-     Selection.Cells 为 WPS 官方 JSAPI（与 Word 对象模型一致）；
-     合并单元格在 Cells 中可能重复出现，按 Range Start/End 去重只填一次。
-     返回 [{cell,start,end}]，写入时复用已读的偏移，不再重复读 Range。 */
-  function wpsTableTargets() {
+  /* 文字模式表格选区目标格：
+     优先按选区 Range 与表格各单元格 Range 的交叠判定（选中整行/整列、
+     跨行拖选都算），Selection.Cells 在部分 WPS 版本对整行选区只报 1 格，
+     不能只靠它；交叠判定不可用时回退 Selection.Cells。
+     合并单元格按 Range Start/End 去重只填一次。 */
+  function wpsTableTargets(allowSingle) {
     var a = app();
     if (!a || !a.ActiveDocument) return null;
     var sel = a.Selection;
     if (!sel) return null;
     var inTable = false;
     try { inTable = !!sel.Information(enumVal('wdWithInTable', 12)); } catch (e) { inTable = false; }
-    if (!inTable) return null;
-    var coll, n;
-    try {
-      coll = sel.Cells;
-      n = coll.Count;
-    } catch (e2) {
-      throw new Error('无法读取表格选区单元格，请重新选中要填充的单元格后再试');
-    }
-    if (!n || n <= 1) return null;
-    if (n > 10000) throw new Error('选区共 ' + n + ' 格，一次最多填充 10000 格，请缩小选区');
+    var selStart = null, selEnd = null;
+    try { selStart = sel.Range.Start; selEnd = sel.Range.End; } catch (e0) {}
     var cells = [], seen = {};
-    for (var i = 1; i <= n; i++) {
-      var cell;
-      try { cell = coll.Item(i); } catch (e3) { continue; }
-      if (!cell) continue;
+    function addCell(cell) {
+      if (!cell) return;
       var start = null, end = null, key = null;
       try { var rg = cell.Range; start = rg.Start; end = rg.End; key = start + ':' + end; } catch (e4) {}
       if (key !== null) {
-        if (seen[key]) continue; /* 合并单元格只填一次 */
+        if (seen[key]) return;
         seen[key] = 1;
       }
-      cells.push({ cell: cell, start: start, end: end });
+      var rowIndex = null, colIndex = null;
+      try { rowIndex = cell.RowIndex; } catch (e5) {}
+      try { colIndex = cell.ColumnIndex; } catch (e6) {}
+      cells.push({ cell: cell, start: start, end: end, rowIndex: rowIndex, colIndex: colIndex });
     }
-    if (cells.length <= 1) return null;
+    var viaTable = false;
+    if (selStart !== null && selEnd !== null && selEnd > selStart) {
+      try {
+        var table = sel.Tables && sel.Tables.Count > 0 ? sel.Tables.Item(1) : null;
+        if (table && table.Rows && table.Columns &&
+            table.Rows.Count * table.Columns.Count <= 20000) {
+          for (var r = 1; r <= table.Rows.Count; r++) {
+            var rowCells = table.Rows.Item(r).Cells;
+            for (var c = 1; c <= rowCells.Count; c++) {
+              var cell = rowCells.Item(c);
+              var cs = null, ce = null;
+              try { cs = cell.Range.Start; ce = cell.Range.End; } catch (e7) {}
+              if (cs !== null && ce !== null && cs < selEnd && ce > selStart) addCell(cell);
+            }
+          }
+          viaTable = cells.length > 0;
+        }
+      } catch (e8) { cells = []; seen = {}; viaTable = false; }
+    }
+    if (!viaTable) {
+      if (!inTable) return null;
+      var coll, n;
+      try {
+        coll = sel.Cells;
+        n = coll.Count;
+      } catch (e2) {
+        throw new Error('无法读取表格选区单元格，请重新选中要填充的单元格后再试');
+      }
+      if (!n) return null;
+      for (var i = 1; i <= n; i++) {
+        try { addCell(coll.Item(i)); } catch (e3) {}
+      }
+    }
+    if (!cells.length) return null;
+    if (cells.length > 10000) throw new Error('选区共 ' + cells.length + ' 格，一次最多填充 10000 格，请缩小选区');
+    if (cells.length <= 1 && !allowSingle) return null;
+    cells.sort(function (x, y) {
+      var xs = x.start === null ? 0 : x.start, ys = y.start === null ? 0 : y.start;
+      return xs - ys;
+    });
     return { cells: cells };
+  }
+  function wpsTableCount() {
+    var t = wpsTableTargets(true);
+    return t ? t.cells.length : 0;
   }
 
   /* 替换单元格内容：保留末尾段落标记与单元格结束标记，不破坏表格结构与段落格式。
      pre 为已缓存的 {start,end}，有则不再重复读 cell.Range。 */
   function setCellText(doc, cell, text, pre) {
+    /* 调用方一律从最后一格往前写，缓存偏移不会被前面的写入挪动 */
     var start, end, r = null;
     if (pre && pre.start !== null && pre.start !== undefined && pre.end !== null && pre.end !== undefined) {
       start = pre.start; end = pre.end;
@@ -480,8 +506,11 @@
           setBusy(['btnInsert', 'btnPreview'], true);
           var batchW = beginBatch({ undo: '随机数逐格填充' });
           var okT = 0, failT = 0, firstErrT = '';
-          eachChunked(wt2.cells, function (tg, i) {
-            try { setCellText(a.ActiveDocument, tg.cell, resT.texts[i], tg); okT++; }
+          /* 从最后一格往前写：前面格子的写入不会挪动后面格子的位置，
+             避免多行选区时数值挤进同一行（v1.7.0 修复） */
+          var orderT = wt2.cells.map(function (tg, i) { return { tg: tg, i: i }; }).reverse();
+          eachChunked(orderT, function (item) {
+            try { setCellText(a.ActiveDocument, item.tg.cell, resT.texts[item.i], item.tg); okT++; }
             catch (eC) { failT++; if (!firstErrT) firstErrT = eC.message || String(eC); }
           }, function () {
             var undoStarted = batchW.undo;
@@ -527,6 +556,111 @@
     $(id).addEventListener('change', saveSettingsDebounced);
     $(id).addEventListener('input', saveSettingsDebounced);
   });
+
+
+  /* ---------- 加前缀（v1.7.0）：选中几行，每隔 N 行在行首加指定前缀 ---------- */
+  var PREFIX_KEY = 'WpsWorkTools_prefix_v1';
+  function prefixLoad() {
+    try {
+      var raw = storageGet(PREFIX_KEY);
+      if (!raw) return;
+      var v = JSON.parse(raw);
+      if (v.text !== undefined) $('prefixText').value = v.text;
+      if (v.interval !== undefined) $('prefixInterval').value = v.interval;
+    } catch (e) {}
+  }
+  function prefixSave() {
+    storageSet(PREFIX_KEY, JSON.stringify({ text: $('prefixText').value, interval: $('prefixInterval').value }));
+  }
+  function prefixCfg() {
+    var text = String($('prefixText').value || '');
+    if (!text.replace(/\s/g, '')) throw new Error('请先填写前缀名称，例如“检测-”或“项目：”。');
+    var interval = parseInt($('prefixInterval').value, 10);
+    if (!(interval >= 1 && interval <= 1000)) throw new Error('“每隔几行”请填 1 到 1000 的整数（1 表示每行都加）。');
+    return { text: text, interval: interval };
+  }
+  function applyPrefix() {
+    try {
+      var cfg = prefixCfg();
+      prefixSave();
+      var added = 0, skipped = 0, rows = 0;
+      if (HOST === 'et') {
+        var t = etAreas();
+        var area = t.areas[0];
+        var sheet = null;
+        try { sheet = area.Worksheet; } catch (e0) {}
+        if (!sheet) sheet = t.app.ActiveSheet;
+        var firstRow = area.Row, firstCol = area.Column, rowCount = area.Rows.Count;
+        rows = rowCount;
+        var batchEt = beginBatch({ manualCalc: true });
+        try {
+          for (var i = 0; i < rowCount; i += cfg.interval) {
+            var cell = sheet.Cells.Item(firstRow + i, firstCol);
+            var cur = cell.Value2;
+            var curText = cur === null || cur === undefined ? '' : String(cur);
+            if (curText.indexOf(cfg.text) === 0) { skipped++; continue; }
+            cell.Value2 = cfg.text + curText;
+            added++;
+          }
+        } finally { endBatch(batchEt); }
+      } else {
+        var a = app();
+        if (!a || !a.ActiveDocument) throw new Error('当前没有打开的文档');
+        var sel = a.Selection;
+        if (!sel) throw new Error('请先选中要加前缀的行');
+        var targets = []; /* [{start}] 行首插入点 */
+        var wt = null;
+        try { wt = wpsTableTargets(true); } catch (e1) { wt = null; }
+        if (wt) {
+          /* 表格：按行分组，每行取第一个选中单元格 */
+          var byRow = {}, rowOrder = [];
+          wt.cells.forEach(function (tg, idx) {
+            var key = tg.rowIndex !== null && tg.rowIndex !== undefined ? 'r' + tg.rowIndex : 'i' + idx;
+            if (!byRow[key]) { byRow[key] = tg; rowOrder.push(key); }
+          });
+          rows = rowOrder.length;
+          for (var ri = 0; ri < rowOrder.length; ri += cfg.interval) targets.push(byRow[rowOrder[ri]]);
+          var batchW = beginBatch({ undo: '批量加前缀' });
+          try {
+            /* 从后往前插入，前面的插入不挪动后面的位置 */
+            for (var ti = targets.length - 1; ti >= 0; ti--) {
+              var cellRange = targets[ti].cell.Range;
+              var cellText = String(cellRange.Text || '');
+              if (cellText.indexOf(cfg.text) === 0) { skipped++; continue; }
+              a.ActiveDocument.Range(cellRange.Start, cellRange.Start).Text = cfg.text;
+              added++;
+            }
+          } finally { endBatch(batchW); }
+        } else {
+          /* 普通段落：选中的每一段算一行；没选中时处理光标所在段 */
+          var paras = [];
+          try {
+            var pc = sel.Paragraphs.Count;
+            for (var pi = 1; pi <= pc; pi++) paras.push(sel.Paragraphs.Item(pi));
+          } catch (e2) { paras = []; }
+          if (!paras.length) throw new Error('没有读到选中的行：请先选中几行文字，或点进文档表格选中几行。');
+          rows = paras.length;
+          var batchP = beginBatch({ undo: '批量加前缀' });
+          try {
+            for (var pj = paras.length - 1; pj >= 0; pj -= 1) {
+              if (pj % cfg.interval !== 0) continue;
+              var pr = paras[pj].Range;
+              var pText = String(pr.Text || '');
+              if (pText.indexOf(cfg.text) === 0) { skipped++; continue; }
+              a.ActiveDocument.Range(pr.Start, pr.Start).Text = cfg.text;
+              added++;
+            }
+          } finally { endBatch(batchP); }
+        }
+      }
+      setStatus('prefixStatus', '选中共 ' + rows + ' 行，每隔 ' + cfg.interval + ' 行加一次：已添加前缀“' + cfg.text + '”共 ' + added + ' 行' +
+        (skipped ? '，已有该前缀跳过 ' + skipped + ' 行' : '') + '。可用 Ctrl+Z 撤销。');
+    } catch (e) {
+      setStatus('prefixStatus', e.message || String(e), true);
+    }
+  }
+  $('btnPrefixApply').onclick = applyPrefix;
+  prefixLoad();
 
   /* ---------- 照片统一尺寸 ---------- */
   var scan = null; /* {docKey, fingerprint, items:[...], thumbDir} */
@@ -1525,7 +1659,7 @@
         }
         var batch = beginBatch({ undo: '计算表填入文档表格' });
         var ok = 0, failN = 0, firstErr = '';
-        eachChunked(targets, function (tg) {
+        eachChunked(targets.slice().reverse(), function (tg) {
           try { setCellText(doc, tg.cell, tg.text, tg); ok++; }
           catch (e8) { failN++; if (!firstErr) firstErr = e8.message || String(e8); }
         }, function () {
@@ -2318,14 +2452,14 @@
 
   loadSettings();
   var initial = (window.location.hash || '').replace('#', '');
-  if (initial !== 'photo' && initial !== 'random' && initial !== 'calc' && initial !== 'red' && initial !== 'report' && initial !== 'ai' && initial !== 'settings') initial = storageGet('WpsWorkTools_active_tab') || 'random';
+  if (initial !== 'photo' && initial !== 'random' && initial !== 'calc' && initial !== 'red' && initial !== 'report' && initial !== 'ai' && initial !== 'settings' && initial !== 'prefix') initial = storageGet('WpsWorkTools_active_tab') || 'random';
   showTab(initial);
   /* 面板已打开时功能区按钮 Navigate 只改 hash 的情况下，直接切页签不重载整页 */
   try {
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('hashchange', function () {
         var t = (window.location.hash || '').replace('#', '');
-        if (t === 'photo' || t === 'random' || t === 'calc' || t === 'red' || t === 'report' || t === 'ai' || t === 'settings') showTab(t);
+        if (t === 'photo' || t === 'random' || t === 'calc' || t === 'red' || t === 'report' || t === 'ai' || t === 'settings' || t === 'prefix') showTab(t);
       });
     }
   } catch (e) {}

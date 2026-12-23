@@ -18,12 +18,13 @@ node --check addon/js/taskpane.js
 
 echo "== XML 校验 =="
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('addon/ribbon.xml'); ET.parse('addon/manifest.xml'); print('ribbon.xml + manifest.xml ok')"
-for f in addon/index.html addon/main.js addon/js/util.js addon/js/ribbon.js addon/images/random.svg addon/images/photo.svg addon/images/red.svg addon/images/calc.svg addon/images/report.svg addon/js/ai.js addon/images/ai.svg; do test -f "$f" || { echo "缺少 $f"; exit 1; }; done
+for f in addon/index.html addon/main.js addon/js/util.js addon/js/ribbon.js addon/images/random.svg addon/images/photo.svg addon/images/red.svg addon/images/calc.svg addon/images/report.svg addon/js/ai.js addon/images/ai.svg addon/images/prefix.svg; do test -f "$f" || { echo "缺少 $f"; exit 1; }; done
 echo "加载层文件齐全（index.html/main.js/js/util.js/js/ribbon.js）"
 
 echo "== 随机数单元测试 =="
 node tests/random.test.js
 node tests/taskpane_table.test.js
+node tests/prefix_taskpane.test.js
 node tests/calc.test.js
 node tests/calc_taskpane.test.js
 node tests/calc_engine.test.js
@@ -41,9 +42,9 @@ python3 tests/sample_check.py ../user/files/_____0_6sgu.docx
 
 echo "== 同步载荷到安装器 =="
 rm -rf installer/payload/WpsWorkTools_*
-mkdir -p installer/payload/WpsWorkTools_1.6.0
-cp -r addon/* installer/payload/WpsWorkTools_1.6.0/
-cp README.md installer/payload/WpsWorkTools_1.6.0/README.md
+mkdir -p installer/payload/WpsWorkTools_1.7.0
+cp -r addon/* installer/payload/WpsWorkTools_1.7.0/
+cp README.md installer/payload/WpsWorkTools_1.7.0/README.md
 
 echo "== 安装器逻辑测试 =="
 (cd installer && "$GO" vet ./... && "$GO" test ./...)
