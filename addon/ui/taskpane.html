@@ -33,11 +33,11 @@
 
   /* ---------- 页签（分段控件） ---------- */
   .tabs{
-    display:flex;gap:3px;background:#e4ebf2;border:1px solid var(--line);
+    display:flex;flex-wrap:wrap;gap:3px;background:#e4ebf2;border:1px solid var(--line);
     border-radius:9px;padding:3px;margin-bottom:12px;overflow-x:auto;
   }
   .tabs button{
-    flex:1;min-width:0;padding:7px 1px;border:0;border-radius:6px;background:transparent;
+    flex:1 1 21%;min-width:0;padding:7px 1px;border:0;border-radius:6px;background:transparent;
     font:inherit;font-size:12px;line-height:20px;color:var(--ink-2);cursor:pointer;white-space:nowrap;
   }
   .tabs button:hover{color:var(--blue-dark)}
@@ -102,20 +102,20 @@
     background:#f7fafc;border:1px solid var(--line);border-radius:8px;padding:9px 11px;
   }
   .note b{color:var(--ink)}
-  #status,#photoStatus,#calcStatus,#redStatus,#wcalcStatus,#reportStatus,#aiStatus{
+  #status,#photoStatus,#calcStatus,#redStatus,#wcalcStatus,#reportStatus,#aiStatus,#settingsStatus{
     white-space:pre-wrap;word-break:break-all;font-size:12.5px;line-height:1.65;
     border:1px solid var(--blue-line);border-left:3px solid var(--blue);
     background:var(--blue-soft);color:#2c567f;border-radius:7px;
     padding:8px 11px;margin-top:12px;
   }
-  #status:empty,#photoStatus:empty,#calcStatus:empty,#redStatus:empty,#wcalcStatus:empty,#reportStatus:empty,#aiStatus:empty{display:none}
-  #status.ok,#photoStatus.ok,#calcStatus.ok,#redStatus.ok,#wcalcStatus.ok,#reportStatus.ok,#aiStatus.ok{
+  #status:empty,#photoStatus:empty,#calcStatus:empty,#redStatus:empty,#wcalcStatus:empty,#reportStatus:empty,#aiStatus,#settingsStatus:empty{display:none}
+  #status.ok,#photoStatus.ok,#calcStatus.ok,#redStatus.ok,#wcalcStatus.ok,#reportStatus.ok,#aiStatus,#settingsStatus.ok{
     background:var(--ok-bg);border-color:var(--ok-line);border-left-color:#3d9d63;color:var(--ok-ink);
   }
-  #status.warn,#photoStatus.warn,#calcStatus.warn,#redStatus.warn,#wcalcStatus.warn,#reportStatus.warn,#aiStatus.warn{
+  #status.warn,#photoStatus.warn,#calcStatus.warn,#redStatus.warn,#wcalcStatus.warn,#reportStatus.warn,#aiStatus,#settingsStatus.warn{
     background:var(--warn-bg);border-color:var(--warn-line);border-left-color:#d9a514;color:var(--warn-ink);
   }
-  #status.err,#photoStatus.err,#calcStatus.err,#redStatus.err,#wcalcStatus.err,#reportStatus.err,#aiStatus.err{
+  #status.err,#photoStatus.err,#calcStatus.err,#redStatus.err,#wcalcStatus.err,#reportStatus.err,#aiStatus,#settingsStatus.err{
     background:var(--err-bg);border-color:var(--err-line);border-left-color:#d64545;color:var(--err-ink);
   }
 
@@ -222,9 +222,6 @@
   .reportTable .delBtn:hover{color:var(--err-ink);background:var(--err-bg)}
 
   /* ---------- AI助手 ---------- */
-  .aiSettingsHead{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
-  .aiSettingsHead .grow{flex:1;min-width:0;font-weight:700;color:var(--ink-2);font-size:12.5px}
-  .aiSettingsHead .chev{color:var(--muted);font-size:12px}
   #aiChat{max-height:46vh;overflow-y:auto;margin-top:4px;padding-right:2px}
   #aiChat:empty{display:none}
   .aiMsg{margin:10px 0}
@@ -242,12 +239,23 @@
   .aiMsg .usage{font-size:11.5px;color:var(--faint);margin-top:5px}
   .aiQuick{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 2px}
   .aiQuick .btn{flex:1 1 46%;height:31px;line-height:29px;font-size:12.5px;padding:0 6px}
+  .aiModelBar{display:flex;align-items:center;gap:8px}
+  .aiModelBar .grow{flex:1;min-width:0}
+  .aiModelBar .btn{flex:none;height:30px;line-height:28px;font-size:12.5px;padding:0 12px}
+
+  /* ---------- 设置 / 关于 ---------- */
+  .aboutName{font-size:15px;font-weight:700;color:var(--ink)}
+  .aboutText{color:var(--ink-2);font-size:12.5px;line-height:1.75;margin-top:6px}
+  .kv{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+  .kv:last-child{border-bottom:0}
+  .kv .k{width:76px;flex:none;color:var(--muted)}
+  .kv .v{flex:1;min-width:0;color:var(--ink);word-break:break-all;line-height:1.6}
 </style>
 </head>
 <body>
 <header class="appbar">
   <div class="appbar-title"><span class="bar"></span>工作工具</div>
-  <div class="appbar-sub">随机数 · 计算表 · 标红替换 · 照片尺寸 · 报告汇总 · AI助手</div>
+  <div class="appbar-sub">随机数 · 计算表 · 标红替换 · 照片尺寸 · 报告汇总 · AI助手 · 设置</div>
 </header>
 <nav class="tabs">
   <button id="tabRandom" class="on">随机数</button>
@@ -256,6 +264,7 @@
   <button id="tabPhoto">照片尺寸</button>
   <button id="tabReport">报告汇总</button>
   <button id="tabAi">AI助手</button>
+  <button id="tabSettings">设置</button>
 </nav>
 
 <section id="paneRandom" class="card">
@@ -396,24 +405,7 @@
 
 
 <section id="paneAi" class="card" style="display:none">
-  <div class="aiSettingsHead" id="aiSettingsHead">
-    <span class="grow">接口设置（DeepSeek）</span><span class="chev" id="aiSettingsChev">收起 ▴</span>
-  </div>
-  <div id="aiSettingsBody">
-    <div class="row"><label for="aiBase">接口地址</label><input id="aiBase" type="text" value="https://api.deepseek.com" spellcheck="false"></div>
-    <div class="row"><label for="aiKey">API 密钥</label><input id="aiKey" type="password" placeholder="填 DeepSeek 平台申请的 sk- 密钥" spellcheck="false" autocomplete="off"></div>
-    <div class="btns" style="margin-top:6px">
-      <button class="btn secondary" id="btnAiKeyToggle">显示密钥</button>
-      <button class="btn secondary" id="btnAiKeyClear">清除密钥</button>
-    </div>
-    <div class="btns">
-      <button class="btn" id="btnAiModels">获取可用模型</button>
-      <button class="btn secondary" id="btnAiTest">测试连接</button>
-    </div>
-    <div class="row"><label for="aiModel">选择模型</label><select id="aiModel"><option value="">先填密钥，点“获取可用模型”</option></select></div>
-    <div class="row"><label for="aiModelManual">手动填模型</label><input id="aiModelManual" type="text" placeholder="可留空；填了以这里为准" spellcheck="false"></div>
-    <div class="hint">流程：填密钥 → 获取可用模型 → 自己选 Flash（快、便宜）或 Pro（强、贵）→ 测试连接。密钥只保存在这台电脑上，不进安装包。</div>
-  </div>
+  <div class="note aiModelBar"><span class="grow" id="aiModelInfo">AI 模型尚未配置。</span><button class="btn secondary" id="btnAiGoSettings">去设置</button></div>
   <div class="note" style="margin-top:12px">分析时<b>文档内容会发送到 DeepSeek 服务器</b>，涉密文档慎用；费用按用量从你的 DeepSeek 账户扣除。AI 回复不会自动改文档，点回复下的按钮才会替换/插入，改错 Ctrl+Z 一步撤销。</div>
   <div class="group-title">带哪部分文档</div>
   <div class="seg" id="aiScope">
@@ -437,6 +429,33 @@
     <button class="btn secondary" id="btnAiClearChat">清空对话</button>
   </div>
   <div id="aiStatus"></div>
+</section>
+
+<section id="paneSettings" class="card" style="display:none">
+  <div class="group-title">AI 模型配置（DeepSeek）</div>
+    <div class="row"><label for="aiBase">接口地址</label><input id="aiBase" type="text" value="https://api.deepseek.com" spellcheck="false"></div>
+    <div class="row"><label for="aiKey">API 密钥</label><input id="aiKey" type="password" placeholder="填 DeepSeek 平台申请的 sk- 密钥" spellcheck="false" autocomplete="off"></div>
+    <div class="btns" style="margin-top:6px">
+      <button class="btn secondary" id="btnAiKeyToggle">显示密钥</button>
+      <button class="btn secondary" id="btnAiKeyClear">清除密钥</button>
+    </div>
+    <div class="btns">
+      <button class="btn" id="btnAiModels">获取可用模型</button>
+      <button class="btn secondary" id="btnAiTest">测试连接</button>
+    </div>
+    <div class="row"><label for="aiModel">选择模型</label><select id="aiModel"><option value="">先填密钥，点“获取可用模型”</option></select></div>
+    <div class="row"><label for="aiModelManual">手动填模型</label><input id="aiModelManual" type="text" placeholder="可留空；填了以这里为准" spellcheck="false"></div>
+    <div class="hint">流程：填密钥 → 获取可用模型 → 自己选 Flash（快、便宜）或 Pro（强、贵）→ 测试连接。密钥只保存在这台电脑上，不进安装包。</div>
+  <div id="settingsStatus"></div>
+  <div class="group-title">关于我们</div>
+  <div class="aboutName">WPS 工作工具插件</div>
+  <div class="aboutText">为日常文档工作做的小工具集，内嵌在 WPS 文字与 WPS 表格侧边栏：随机数生成、计算表、标红替换、照片统一尺寸、报告汇总和 AI助手。参数由你决定，工具负责扫描、预览和批量执行；除你主动使用 AI 分析外，文档都在本机处理，AI 密钥只保存在这台电脑上。</div>
+  <div class="group-title">版本信息</div>
+  <div class="kv"><span class="k">当前版本</span><span class="v">v1.6.0</span></div>
+  <div class="kv"><span class="k">发布日期</span><span class="v">2026-12-23</span></div>
+  <div class="kv"><span class="k">本版更新</span><span class="v">新增独立“设置”页：AI 模型配置、关于我们与版本信息集中在此；AI助手页只保留对话。</span></div>
+  <div class="kv"><span class="k">适用环境</span><span class="v">Windows 版 WPS Office（WPS 文字 / WPS 表格）</span></div>
+  <div class="kv"><span class="k">项目主页</span><span class="v">github.com/Wyn2003/wps-work-tools</span></div>
 </section>
 
 <script src="../js/random.js"></script>

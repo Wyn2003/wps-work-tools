@@ -172,6 +172,10 @@ function chatBubbles() {
 
 (async () => {
   ok('AI 页签打开且面板显示', getEl('paneAi').style.display === '');
+  getEl('btnAiGoSettings').onclick();
+  ok('AI 页“去设置”跳到独立设置页', getEl('paneSettings').style.display === '' && getEl('paneAi').style.display === 'none');
+  getEl('tabAi').onclick();
+  ok('设置页切回 AI 页', getEl('paneAi').style.display === '');
 
   /* 填密钥 → 获取模型 */
   getEl('aiKey').value = FAKE_KEY;
@@ -183,21 +187,22 @@ function chatBubbles() {
   ok('模型下拉含 Pro/Flash 且默认选 Flash',
     getEl('aiModel').children.length === 2 && getEl('aiModel').value === 'deepseek-v4-flash');
   ok('状态栏提示可选 Pro/Flash 且不含密钥',
-    /可用模型/.test(getEl('aiStatus').textContent) && getEl('aiStatus').textContent.indexOf(FAKE_KEY) < 0);
+    /可用模型/.test(getEl('settingsStatus').textContent) && getEl('settingsStatus').textContent.indexOf(FAKE_KEY) < 0);
+  ok('AI 页显示当前模型', /deepseek-v4-flash/.test(getEl('aiModelInfo').textContent));
   ok('密钥已存本机存储', (storage['WpsWorkTools_ai_v1'] || '').indexOf(FAKE_KEY) >= 0);
 
   /* 测试连接 */
   getEl('btnAiTest').onclick();
   await tick(20);
-  ok('测试连接成功提示含模型与用量', /连接成功/.test(getEl('aiStatus').textContent) &&
-    /deepseek-v4-flash/.test(getEl('aiStatus').textContent));
+  ok('测试连接成功提示含模型与用量', /连接成功/.test(getEl('settingsStatus').textContent) &&
+    /deepseek-v4-flash/.test(getEl('settingsStatus').textContent));
 
   /* 401：密钥无效提示且不回显密钥 */
   getEl('aiKey').value = 'sk-badkey-' + 'x'.repeat(10);
   getEl('btnAiModels').onclick();
   await tick(20);
-  ok('401 提示密钥无效且不含密钥明文', /密钥无效/.test(getEl('aiStatus').textContent) &&
-    getEl('aiStatus').textContent.indexOf('badkey') < 0);
+  ok('401 提示密钥无效且不含密钥明文', /密钥无效/.test(getEl('settingsStatus').textContent) &&
+    getEl('settingsStatus').textContent.indexOf('badkey') < 0);
   getEl('aiKey').value = FAKE_KEY;
 
   /* 润色快捷指令：带选中文字，流式回复 */

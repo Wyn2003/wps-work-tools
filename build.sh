@@ -41,9 +41,9 @@ python3 tests/sample_check.py ../user/files/_____0_6sgu.docx
 
 echo "== 同步载荷到安装器 =="
 rm -rf installer/payload/WpsWorkTools_*
-mkdir -p installer/payload/WpsWorkTools_1.5.0
-cp -r addon/* installer/payload/WpsWorkTools_1.5.0/
-cp README.md installer/payload/WpsWorkTools_1.5.0/README.md
+mkdir -p installer/payload/WpsWorkTools_1.6.0
+cp -r addon/* installer/payload/WpsWorkTools_1.6.0/
+cp README.md installer/payload/WpsWorkTools_1.6.0/README.md
 
 echo "== 安装器逻辑测试 =="
 (cd installer && "$GO" vet ./... && "$GO" test ./...)

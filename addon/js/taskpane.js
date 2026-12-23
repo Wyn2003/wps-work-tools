@@ -157,17 +157,19 @@
     $('panePhoto').style.display = tab === 'photo' ? '' : 'none';
     $('paneReport').style.display = tab === 'report' ? '' : 'none';
     $('paneAi').style.display = tab === 'ai' ? '' : 'none';
+    $('paneSettings').style.display = tab === 'settings' ? '' : 'none';
     $('tabRandom').className = tab === 'random' ? 'on' : '';
     $('tabRed').className = tab === 'red' ? 'on' : '';
     $('tabCalc').className = tab === 'calc' ? 'on' : '';
     $('tabPhoto').className = tab === 'photo' ? 'on' : '';
     $('tabReport').className = tab === 'report' ? 'on' : '';
     $('tabAi').className = tab === 'ai' ? 'on' : '';
+    $('tabSettings').className = tab === 'settings' ? 'on' : '';
     if (tab !== lastStoredTab) { storageSet('WpsWorkTools_active_tab', tab); lastStoredTab = tab; }
     if (tab === 'calc' && HOST === 'et') refreshCalc(false);
     if (tab === 'calc' && HOST !== 'et') initWordCalc();
     if (tab === 'red') scanRed();
-    if (tab === 'ai') initAi();
+    if (tab === 'ai' || tab === 'settings') initAi();
   }
   $('tabRandom').onclick = function () { showTab('random'); };
   $('tabRed').onclick = function () { showTab('red'); };
@@ -175,6 +177,7 @@
   $('tabPhoto').onclick = function () { showTab('photo'); };
   $('tabReport').onclick = function () { showTab('report'); };
   $('tabAi').onclick = function () { showTab('ai'); };
+  $('tabSettings').onclick = function () { showTab('settings'); };
   if (HOST === 'et') {
     $('tabPhoto').style.display = 'none';
     $('tabRed').style.display = 'none';
@@ -1830,7 +1833,7 @@
     setStatus('reportStatus', '已清空。点“选择报告文件”重新提取。');
   };
 
-  /* ---------- AI助手（v1.5.0，DeepSeek） ----------
+  /* ---------- AI助手与设置（v1.6.0，DeepSeek；配置在独立设置页） ----------
      流程：用户填密钥 → 插件查询该密钥可用模型 → 用户选 Pro/Flash →
      测试连接 → 带全文/选中文字对话。密钥只存本机 PluginStorage，
      不进安装包、不写日志、错误信息脱敏。AI 永不自动改文档。 */
@@ -1845,6 +1848,15 @@
     if (manual) return manual;
     return String(aiEl('aiModel').value || '').replace(/^\s+|\s+$/g, '');
   }
+  function aiRefreshModelInfo() {
+    try {
+      var m = aiEffectiveModel();
+      var hasKey = !!aiEl('aiKey').value.replace(/^\s+|\s+$/g, '');
+      aiEl('aiModelInfo').textContent = (hasKey && m)
+        ? '当前模型：' + m + '（配置在“设置”页）'
+        : 'AI 模型尚未配置，请到“设置”页填密钥并选择模型。';
+    } catch (e) {}
+  }
   function aiSaveSettings() {
     try {
       storageSet(AI_SETTINGS_KEY, JSON.stringify({
@@ -1854,6 +1866,7 @@
         modelManual: aiEl('aiModelManual').value
       }));
     } catch (e) {}
+    aiRefreshModelInfo();
   }
   function aiLoadSettings() {
     try {
@@ -1891,25 +1904,26 @@
     if (aiState.inited) return;
     aiState.inited = true;
     aiLoadSettings();
+    aiRefreshModelInfo();
     if (aiEl('aiKey').value && aiEffectiveModel()) {
-      setStatus('aiStatus', '已载入本机保存的密钥与模型（' + aiEffectiveModel() + '），可直接对话；换模型点“获取可用模型”重新选。');
+      setStatus('aiStatus', '已载入本机保存的密钥与模型（' + aiEffectiveModel() + '），可直接对话；换模型请到“设置”页。');
     }
   }
   function aiRequireKey() {
     var key = aiEl('aiKey').value.replace(/^\s+|\s+$/g, '');
-    if (!key) throw new Error('请先在接口设置里填 DeepSeek API 密钥（在 DeepSeek 平台申请，sk- 开头）');
+    if (!key) throw new Error('请先到“设置”页填 DeepSeek API 密钥（在 DeepSeek 平台申请，sk- 开头）');
     return key;
   }
   function aiRequireModel() {
     var m = aiEffectiveModel();
-    if (!m) throw new Error('请先点“获取可用模型”，再选一个模型（Flash 或 Pro），或手动填模型名');
+    if (!m) throw new Error('请先到“设置”页点“获取可用模型”，再选一个模型（Flash 或 Pro），或手动填模型名');
     return m;
   }
-  function aiFail(err, status, bodyText) {
+  function aiFail(err, status, bodyText, targetId) {
     var key = '';
     try { key = aiEl('aiKey').value; } catch (e) {}
     var c = window.WpsAi.classifyError(status || 0, bodyText || '', err);
-    setStatus('aiStatus', window.WpsAi.redact(c.message, key), c.kind !== 'abort');
+    setStatus(targetId || 'aiStatus', window.WpsAi.redact(c.message, key), c.kind !== 'abort');
     return c;
   }
   /* JSON 请求：优先 fetch，不可用回退 XMLHttpRequest。返回 {status,json,text} */
@@ -1951,36 +1965,36 @@
   function aiFetchModels() {
     if (aiState.busy) return;
     var key;
-    try { key = aiRequireKey(); } catch (e) { setStatus('aiStatus', e.message, true); return; }
+    try { key = aiRequireKey(); } catch (e) { setStatus('settingsStatus', e.message, true); return; }
     aiSaveSettings();
     aiSetBusy(true);
-    setStatus('aiStatus', '正在向 DeepSeek 查询这把密钥可用的模型…');
+    setStatus('settingsStatus', '正在向 DeepSeek 查询这把密钥可用的模型…');
     aiRequestJson('GET', window.WpsAi.modelsUrl(aiEl('aiBase').value), key, null)
       .then(function (r) {
         aiSetBusy(false);
-        if (r.status < 200 || r.status >= 300) { aiFail(null, r.status, r.text); return; }
+        if (r.status < 200 || r.status >= 300) { aiFail(null, r.status, r.text, 'settingsStatus'); return; }
         var ids = window.WpsAi.parseModels(r.json);
         if (!ids.length) {
-          setStatus('aiStatus', '接口通了，但没返回模型列表。请手动填模型名（如 deepseek-v4-flash），再点“测试连接”。', true);
+          setStatus('settingsStatus', '接口通了，但没返回模型列表。请手动填模型名（如 deepseek-v4-flash），再点“测试连接”。', true);
           return;
         }
         aiState.models = ids;
         var chosen = window.WpsAi.pickDefaultModel(ids, aiEffectiveModel());
         aiRenderModels(ids, chosen);
         aiSaveSettings();
-        setStatus('aiStatus', '已获取 ' + ids.length + ' 个可用模型：' + ids.join('、') +
+        setStatus('settingsStatus', '已获取 ' + ids.length + ' 个可用模型：' + ids.join('、') +
           '。已默认选 ' + chosen + '，用 Flash 还是 Pro 由你在下拉框里决定，选好点“测试连接”。');
       })
-      .catch(function (err) { aiSetBusy(false); aiFail(err, 0, ''); });
+      .catch(function (err) { aiSetBusy(false); aiFail(err, 0, '', 'settingsStatus'); });
   }
   function aiTestConnection() {
     if (aiState.busy) return;
     var key, model;
     try { key = aiRequireKey(); model = aiRequireModel(); }
-    catch (e) { setStatus('aiStatus', e.message, true); return; }
+    catch (e) { setStatus('settingsStatus', e.message, true); return; }
     aiSaveSettings();
     aiSetBusy(true);
-    setStatus('aiStatus', '正在测试连接（模型 ' + model + '）…');
+    setStatus('settingsStatus', '正在测试连接（模型 ' + model + '）…');
     var body = window.WpsAi.buildChatBody({
       model: model, stream: false, maxTokens: 16,
       messages: [{ role: 'user', content: '请只回复：连接成功' }]
@@ -1988,14 +2002,14 @@
     aiRequestJson('POST', window.WpsAi.chatUrl(aiEl('aiBase').value), key, body)
       .then(function (r) {
         aiSetBusy(false);
-        if (r.status < 200 || r.status >= 300) { aiFail(null, r.status, r.text); return; }
+        if (r.status < 200 || r.status >= 300) { aiFail(null, r.status, r.text, 'settingsStatus'); return; }
         var reply = window.WpsAi.extractReply(r.json);
         var usage = window.WpsAi.usageText(reply.usage);
-        setStatus('aiStatus', '连接成功：模型 ' + model + ' 可用' +
+        setStatus('settingsStatus', '连接成功：模型 ' + model + ' 可用' +
           (reply.content ? '，回复“' + reply.content.replace(/\s+/g, ' ').slice(0, 30) + '”' : '') +
-          (usage ? '（' + usage + '）' : '') + '。现在可以点快捷按钮分析文档，或直接提问。');
+          (usage ? '（' + usage + '）' : '') + '。回到“AI助手”页即可分析文档或直接提问。');
       })
-      .catch(function (err) { aiSetBusy(false); aiFail(err, 0, ''); });
+      .catch(function (err) { aiSetBusy(false); aiFail(err, 0, '', 'settingsStatus'); });
   }
   function aiSelectionText() {
     try {
@@ -2295,28 +2309,23 @@
   aiEl('btnAiKeyClear').onclick = function () {
     aiEl('aiKey').value = '';
     aiSaveSettings();
-    setStatus('aiStatus', '已清除本机保存的密钥。');
+    setStatus('settingsStatus', '已清除本机保存的密钥。');
   };
-  aiEl('aiSettingsHead').onclick = function () {
-    var body = aiEl('aiSettingsBody');
-    var open = body.style.display !== 'none';
-    body.style.display = open ? 'none' : '';
-    aiEl('aiSettingsChev').textContent = open ? '展开 ▾' : '收起 ▴';
-  };
+  aiEl('btnAiGoSettings').onclick = function () { showTab('settings'); };
   ['aiBase', 'aiKey', 'aiModel', 'aiModelManual'].forEach(function (id) {
     try { aiEl(id).addEventListener('change', aiSaveSettings); } catch (e) {}
   });
 
   loadSettings();
   var initial = (window.location.hash || '').replace('#', '');
-  if (initial !== 'photo' && initial !== 'random' && initial !== 'calc' && initial !== 'red' && initial !== 'report' && initial !== 'ai') initial = storageGet('WpsWorkTools_active_tab') || 'random';
+  if (initial !== 'photo' && initial !== 'random' && initial !== 'calc' && initial !== 'red' && initial !== 'report' && initial !== 'ai' && initial !== 'settings') initial = storageGet('WpsWorkTools_active_tab') || 'random';
   showTab(initial);
   /* 面板已打开时功能区按钮 Navigate 只改 hash 的情况下，直接切页签不重载整页 */
   try {
     if (typeof window.addEventListener === 'function') {
       window.addEventListener('hashchange', function () {
         var t = (window.location.hash || '').replace('#', '');
-        if (t === 'photo' || t === 'random' || t === 'calc' || t === 'red' || t === 'report' || t === 'ai') showTab(t);
+        if (t === 'photo' || t === 'random' || t === 'calc' || t === 'red' || t === 'report' || t === 'ai' || t === 'settings') showTab(t);
       });
     }
   } catch (e) {}
