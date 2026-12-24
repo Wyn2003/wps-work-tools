@@ -1,5 +1,5 @@
-/* 文字侧边栏内嵌计算表引擎测试：公式手算样例、回弹换算与样本缓存对吻合、
-   端点保证、组数可调、三种填入方式展开与空间不足拒绝。 */
+/* 内嵌计算表引擎测试（v1.8.0 五表）：公式手算样例、回弹换算与样本缓存对吻合、
+   分层生成端点保证、组数可调、三种填入方式展开与空间不足拒绝。 */
 'use strict';
 const assert = require('assert');
 const C = require('../addon/js/calc.js');
@@ -27,25 +27,27 @@ ok('回弹单组：去3最大3最小、汇总公式', () => {
   const raw = []; for (let i = 0; i < 10; i++) raw.push(...pts);
   const row2 = C.computeGroup('rebound', raw);
   assert.strictEqual(row2[2], C.reboundStrength(8.5));
-  assert.strictEqual(row2[3], row2[2], '推定强度=最小值（原表公式）');
+  assert.strictEqual(row2[3], C.roundX(row2[0] - 1.645 * row2[1], 1), '推定=平均-1.645×标准差（样板公式）');
+  /* 测区少于 10 个时推定取最小值 */
+  assert.deepStrictEqual(C.summarizeRebound([20, 22, 21], 1), [21, 1, 20, 20]);
 });
 
 ok('砖单组手算：H=36.5 -> I=11.47', () => {
-  assert.deepStrictEqual(C.computeGroup('brick', fill(50, 36.5)), [11.47, 11.47, 11.47]);
+  assert.deepStrictEqual(C.computeGroup('brick', fill(50, 36.5)), [11.47, 11.47, 11.47], '测区/最小/最大');
   /* 测位平均不同：5 个测位 H=30（I=5.75）、5 个 H=40（I=15.25） */
   const raw = [...fill(25, 30), ...fill(25, 40)];
-  assert.deepStrictEqual(C.computeGroup('brick', raw), [15.25, 5.75, 10.5]);
+  assert.deepStrictEqual(C.computeGroup('brick', raw), [10.5, 5.75, 15.25], '测区强度在前');
 });
 
-ok('砂浆单组手算：P=19 三种碳化分支', () => {
-  assert.deepStrictEqual(C.computeGroup('mortar', fill(60, 19), 3), [2.54, 2.54]);
-  assert.deepStrictEqual(C.computeGroup('mortar', fill(60, 19), 1), [5.13, 5.13]);
-  assert.deepStrictEqual(C.computeGroup('mortar', fill(60, 19), 2), [3.74, 3.74]);
+ok('砂浆单测区手算：P=19 三种碳化分支', () => {
+  assert.deepStrictEqual(C.computeGroup('mortar', fill(60, 19), 3), [2.54, 2.54, 2.54]);
+  assert.deepStrictEqual(C.computeGroup('mortar', fill(60, 19), 1), [5.13, 5.13, 5.13]);
+  assert.deepStrictEqual(C.computeGroup('mortar', fill(60, 19), 2), [3.74, 3.74, 3.74]);
   /* 去最大最小：测位值 1..12，中间 10 个平均 6.5 */
   const pts = []; for (let i = 1; i <= 12; i++) pts.push(i);
   const raw = []; for (let i = 0; i < 5; i++) raw.push(...pts);
   const exp = Math.round(Math.pow(6.5, 3.6) * 6.34e-5 * 100) / 100;
-  assert.deepStrictEqual(C.computeGroup('mortar', raw, 3), [exp, exp]);
+  assert.deepStrictEqual(C.computeGroup('mortar', raw, 3), [exp, exp, exp]);
 });
 
 ok('生成：组数可调、端点保证、行列与格式', () => {
@@ -55,15 +57,18 @@ ok('生成：组数可调、端点保证、行列与格式', () => {
   assert.strictEqual(r.actualMin, 33);
   assert.strictEqual(r.actualMax, 47);
   assert.strictEqual(r.rawCount, 800);
-  assert.ok(/^\d+\.\d$/.test(r.texts[0][0]) && /^\d+\.\d\d$/.test(r.texts[0][1]), r.texts[0].join(','));
-  const m = C.generateData('mortar', 16.5, 22, 36, 3);
-  assert.strictEqual(m.texts.length, 36);
+  assert.ok(/^\d+\.\d$/.test(r.texts[0][0]) && /^\d+\.\d$/.test(r.texts[0][1]), '默认保留1位: ' + r.texts[0].join(','));
+  const r2 = C.generateData('rebound', 33, 47, 5, 6, null, { decimals: 2 });
+  assert.ok(r2.texts.every(row => row.every(v => /^\d+\.\d\d$/.test(v))), '保留2位: ' + r2.texts[0].join(','));
+  const m = C.generateData('mortar', 16.5, 22, 12, 3);
+  assert.strictEqual(m.texts.length, 12);
+  assert.strictEqual(m.texts[0].length, 3, '测区强度/最小/最大');
   assert.strictEqual(m.actualMin, 17, '非整数黑框端点取四舍五入');
   assert.strictEqual(m.actualMax, 22);
   const b = C.generateData('brick', 23, 50, 1);
   assert.strictEqual(b.texts.length, 1);
-  assert.throws(() => C.generateData('brick', 23, 50, 0), /组数/);
-  assert.throws(() => C.generateData('brick', 23, 50, 201), /组数/);
+  assert.throws(() => C.generateData('brick', 23, 50, 0), /测区数/);
+  assert.throws(() => C.generateData('brick', 23, 50, 201), /测区数/);
   assert.throws(() => C.generateData('mortar', 16.5, 22, 3, -1), /碳化/);
   assert.throws(() => C.generateData('brick', 50, 50, 3), /最低必须小于/);
 });

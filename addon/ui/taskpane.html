@@ -163,6 +163,8 @@
   .seg button.on{background:#fff;color:var(--blue-dark);font-weight:700}
   #wcalcPreviewWrap{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
   #wcalcPreviewWrap:empty{display:none}
+  #wcalcSummary{margin-top:8px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:8px 10px;font-size:13px;line-height:1.7;white-space:pre-wrap}
+  #wcalcSummary:empty{display:none}
   .dataTable{width:100%;border-collapse:collapse;font-size:12.5px}
   .dataTable th{
     background:#eef2f6;color:var(--ink-2);font-weight:700;text-align:center;
@@ -309,23 +311,38 @@
 </section>
 
 <section id="paneCalc" class="card" style="display:none">
-  <!-- WPS 文字：侧边栏内嵌计算表（上填数据、下生成数据） -->
-  <div id="calcWord" style="display:none">
+  <!-- 五表内嵌计算表（文字与表格共用）：上填数据、下生成数据 -->
+  <div id="calcWord">
     <div class="group-title">填数据</div>
     <div class="row"><label for="wcalcType">计算类型</label>
       <select id="wcalcType">
-        <option value="rebound">回弹计算</option>
+        <option value="rebound">混凝土回弹</option>
         <option value="brick">烧结砖 / 多孔砖</option>
-        <option value="mortar">砂浆</option>
+        <option value="mortar">砂浆回弹</option>
+        <option value="coating">钢构件涂层厚度</option>
+        <option value="steel">钢材强度（里氏硬度）</option>
       </select>
     </div>
-    <div class="row2">
+    <div class="row"><label for="wcalcDecimals">最终结果小数位</label>
+      <select id="wcalcDecimals">
+        <option value="1">保留 1 位小数</option>
+        <option value="2">保留 2 位小数</option>
+      </select>
+    </div>
+    <div class="row2" id="wcalcBlackRow">
       <div class="field"><label for="wcalcMin">实测最低</label><input id="wcalcMin" type="text" inputmode="decimal" value="33"></div>
       <div class="field"><label for="wcalcMax">实测最高</label><input id="wcalcMax" type="text" inputmode="decimal" value="47"></div>
     </div>
+    <div class="row" id="wcalcGradeRow" style="display:none"><label for="wcalcGrade">钢材牌号</label>
+      <select id="wcalcGrade"><option value="Q235B">Q235B</option><option value="Q355B">Q355B</option><option value="Q355C">Q355C</option><option value="Q355D">Q355D</option><option value="Q390B">Q390B</option><option value="Q390C">Q390C</option><option value="Q390D">Q390D</option><option value="Q420B">Q420B</option><option value="Q420C">Q420C</option><option value="Q460C">Q460C</option></select>
+    </div>
     <div class="row2">
-      <div class="field"><label for="wcalcGroups">组数（生成行数）</label><input id="wcalcGroups" type="number" min="1" max="200" step="1" value="13"></div>
-      <div class="field" id="wcalcCarbonField" style="display:none"><label for="wcalcCarbon">碳化深度</label><input id="wcalcCarbon" type="text" inputmode="decimal" value="3"></div>
+      <div class="field"><label for="wcalcGroups" id="wcalcGroupsLabel">构件数（生成行数）</label><input id="wcalcGroups" type="number" min="1" max="200" step="1" value="13"></div>
+      <div class="field" id="wcalcCarbonField" style="display:none"><label for="wcalcCarbon">碳化深度</label><input id="wcalcCarbon" type="text" inputmode="decimal" value="6"></div>
+      <div class="field" id="wcalcDesignField" style="display:none"><label for="wcalcDesign">设计厚度 (μm)</label><input id="wcalcDesign" type="text" inputmode="decimal" value="100"></div>
+      <div class="field" id="wcalcStyleField" style="display:none"><label for="wcalcStyle">报告样式</label>
+        <select id="wcalcStyle"><option value="B">样式 B（测区1-3）</option><option value="A">样式 A（冲击方向）</option></select>
+      </div>
     </div>
     <div class="hint" id="wcalcNote"></div>
     <div class="btns">
@@ -333,6 +350,10 @@
     </div>
     <div class="group-title">生成数据</div>
     <div id="wcalcPreviewWrap"></div>
+    <div id="wcalcSummary"></div>
+    <div class="btns" id="wcalcSummaryBtns" style="display:none">
+      <button class="btn secondary" id="btnWcalcCopySummary">复制汇总</button>
+    </div>
     <div class="hint" id="wcalcFillHint" style="margin-top:8px">先点进文档表格要填的第一个格子，再选填入方式点“填入文档表格”。</div>
     <div class="seg" id="wcalcMode" style="margin-top:8px">
       <button id="wcalcModeGrid" class="on">按行列填入</button>
@@ -347,6 +368,7 @@
   </div>
   <!-- WPS 表格：识别原 Excel 计算表生成并复制红框 -->
   <div id="calcEt">
+  <div class="group-title">原 Excel 计算表模式（打开原计算表时）</div>
   <div id="calcTemplate">正在识别当前工作表…</div>
   <div class="group-title">黑框输入</div>
   <div class="row2">
@@ -354,7 +376,7 @@
     <div class="field"><label for="calcMax">实测最高</label><input id="calcMax" type="text" disabled inputmode="decimal" value=""></div>
   </div>
   <div class="row" id="calcCarbonRow" style="display:none"><label for="calcCarbon">一键碳化深度</label><input id="calcCarbon" type="text" disabled inputmode="decimal" value=""></div>
-  <div class="note">生成会把原始测点冻结为固定数值（不再是随机公式），实际最低、最高保证正好等于上面填的端点；之后手动改黑框不会再自动变化，要换一批请重新点“生成并复制红框数据”。建议先把计算表另存一份副本再生成。红框数据复制为纯数值，可直接粘贴进 WPS 文字文档的表格逐格落位。</div>
+  <div class="note">生成会把原始测点按分层逻辑（测区内接近、测区间有差异）生成并冻结为固定数值（不再是随机公式），实际最低、最高保证正好等于上面填的端点，红框仍由原表公式计算；之后手动改黑框不会再自动变化，要换一批请重新点“生成并复制红框数据”。建议先把计算表另存一份副本再生成。红框数据复制为纯数值，可直接粘贴进 WPS 文字文档的表格逐格落位。</div>
   <div class="btns">
     <button class="btn wide" id="btnCalcGen">生成并复制红框数据</button>
     <button class="btn secondary" id="btnCalcCopy">仅复制红框数据</button>
@@ -462,9 +484,9 @@
   <div class="aboutName">WPS 工作工具插件</div>
   <div class="aboutText">为日常文档工作做的小工具集，内嵌在 WPS 文字与 WPS 表格侧边栏：随机数生成、计算表、标红替换、照片统一尺寸、报告汇总和 AI助手。参数由你决定，工具负责扫描、预览和批量执行；除你主动使用 AI 分析外，文档都在本机处理，AI 密钥只保存在这台电脑上。</div>
   <div class="group-title">版本信息</div>
-  <div class="kv"><span class="k">当前版本</span><span class="v">v1.7.0</span></div>
+  <div class="kv"><span class="k">当前版本</span><span class="v">v1.8.1</span></div>
   <div class="kv"><span class="k">发布日期</span><span class="v">2026-12-23</span></div>
-  <div class="kv"><span class="k">本版更新</span><span class="v">修复文档表格多行随机数逐格填入；新增“加前缀”（选中行每隔几行加指定前缀）；照片列表自适应面板宽度；安装时预先写入加载项启用状态，减少每次启动的加载提示。</span></div>
+  <div class="kv"><span class="k">本版更新</span><span class="v">照片缩略图扫描提速：缩略图改 JPG 导出（失败自动回退 PNG），扫描后先出列表、首屏约 12 张先生成，其余滚动到附近才生成，勾选和应用不用等缩略图全部生成；同一文档未改动时重新扫描直接复用已生成缩略图，不再重复导出。</span></div>
   <div class="kv"><span class="k">适用环境</span><span class="v">Windows 版 WPS Office（WPS 文字 / WPS 表格）</span></div>
   <div class="kv"><span class="k">项目主页</span><span class="v">github.com/Wyn2003/wps-work-tools</span></div>
 </section>

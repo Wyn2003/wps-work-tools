@@ -28,6 +28,7 @@ node tests/prefix_taskpane.test.js
 node tests/calc.test.js
 node tests/calc_taskpane.test.js
 node tests/calc_engine.test.js
+node tests/calc_five.test.js
 node tests/wcalc_taskpane.test.js
 node tests/red.test.js
 node tests/red_taskpane.test.js
@@ -42,9 +43,9 @@ python3 tests/sample_check.py ../user/files/_____0_6sgu.docx
 
 echo "== 同步载荷到安装器 =="
 rm -rf installer/payload/WpsWorkTools_*
-mkdir -p installer/payload/WpsWorkTools_1.7.0
-cp -r addon/* installer/payload/WpsWorkTools_1.7.0/
-cp README.md installer/payload/WpsWorkTools_1.7.0/README.md
+mkdir -p installer/payload/WpsWorkTools_1.8.1
+cp -r addon/* installer/payload/WpsWorkTools_1.8.1/
+cp README.md installer/payload/WpsWorkTools_1.8.1/README.md
 
 echo "== 安装器逻辑测试 =="
 (cd installer && "$GO" vet ./... && "$GO" test ./...)

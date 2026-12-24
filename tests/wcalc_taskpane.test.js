@@ -108,14 +108,15 @@ function cellText(r, c) { return table.Cell(r, c).text; }
     assert.strictEqual(String(getEl('wcalcMin').value), '33');
     assert.strictEqual(String(getEl('wcalcMax').value), '47');
     assert.strictEqual(String(getEl('wcalcGroups').value), '13');
-    assert.strictEqual(getEl('wcalcCarbonField').style.display, 'none');
-    assert.ok(/碳化深度固定 ≥6/.test(getEl('wcalcNote').textContent), getEl('wcalcNote').textContent);
+    assert.strictEqual(getEl('wcalcCarbonField').style.display, '', '混凝土碳化深度可填');
+    assert.strictEqual(String(getEl('wcalcCarbon').value), '6');
+    assert.ok(/附录 A 换算/.test(getEl('wcalcNote').textContent), getEl('wcalcNote').textContent);
   });
 
   await ok('生成回弹 2 组并预览、按行列填入文档表格', async () => {
     getEl('wcalcGroups').value = '2';
     getEl('btnWcalcGen').onclick();
-    assert.ok(/已生成 回弹计算数据 2 行 × 4 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
+    assert.ok(/已生成 混凝土回弹数据 2 行 × 4 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
     assert.ok(/实际最低 33、实际最高 47/.test(getEl('wcalcStatus').textContent));
     const wrap = getEl('wcalcPreviewWrap');
     assert.strictEqual(wrap.children.length, 1, '预览表应渲染');
@@ -126,7 +127,7 @@ function cellText(r, c) { return table.Cell(r, c).text; }
     assert.ok(/已填入文档表格（按行列）共 8 格/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
     assert.strictEqual(undoCount, 1, '整批一步撤销');
     assert.ok(/^\d+\.\d$/.test(cellText(2, 2)), cellText(2, 2));
-    assert.ok(/^\d+\.\d\d$/.test(cellText(2, 3)), cellText(2, 3));
+    assert.ok(/^\d+\.\d$/.test(cellText(2, 3)), '默认1位小数: ' + cellText(2, 3));
     assert.strictEqual(cellText(1, 1), '原', '光标外不应改动');
     assert.strictEqual(cellText(4, 5), '原');
   });
@@ -178,22 +179,58 @@ function cellText(r, c) { return table.Cell(r, c).text; }
     getEl('wcalcType').value = 'mortar';
     getEl('wcalcType').onchange();
     assert.strictEqual(String(getEl('wcalcMin').value), '16.5');
-    assert.strictEqual(String(getEl('wcalcGroups').value), '36');
+    assert.strictEqual(String(getEl('wcalcGroups').value), '12', '砂浆默认12测区');
     assert.strictEqual(getEl('wcalcCarbonField').style.display, '');
     getEl('wcalcGroups').value = '3';
     getEl('btnWcalcGen').onclick();
-    assert.ok(/已生成 砂浆数据 3 行 × 2 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
+    assert.ok(/已生成 砂浆回弹数据 3 行 × 3 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
     assert.ok(/实际最低 17、实际最高 22/.test(getEl('wcalcStatus').textContent));
     execCopyCount = 0;
     getEl('btnWcalcCopy').onclick();
     await tick();
     assert.strictEqual(execCopyCount, 1);
-    assert.ok(/已复制生成数据 3 行 × 2 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
+    assert.ok(/已复制生成数据 3 行 × 3 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
     /* 切回回弹应恢复上次输入（组数 2） */
     getEl('wcalcType').value = 'rebound';
     getEl('wcalcType').onchange();
     assert.strictEqual(String(getEl('wcalcGroups').value), '2');
-    assert.strictEqual(getEl('wcalcCarbonField').style.display, 'none');
+    assert.strictEqual(getEl('wcalcCarbonField').style.display, '');
+  });
+
+  await ok('五表：涂层/钢材强度生成、汇总与小数位切换', async () => {
+    getEl('wcalcType').value = 'coating';
+    getEl('wcalcType').onchange();
+    assert.strictEqual(getEl('wcalcBlackRow').style.display, 'none');
+    assert.strictEqual(getEl('wcalcGradeRow').style.display, '');
+    assert.strictEqual(getEl('wcalcDesignField').style.display, '');
+    assert.strictEqual(String(getEl('wcalcDesign').value), '100');
+    getEl('wcalcGroups').value = '2';
+    getEl('btnWcalcGen').onclick();
+    assert.ok(/已生成 钢构件涂层厚度数据 10 行 × 6 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
+    assert.ok(/总体判定：合格/.test(getEl('wcalcSummary').textContent), getEl('wcalcSummary').textContent);
+    assert.strictEqual(getEl('wcalcSummaryBtns').style.display, '');
+    execCopyCount = 0;
+    getEl('btnWcalcCopySummary').onclick();
+    await tick();
+    assert.strictEqual(execCopyCount, 1);
+    assert.ok(/已复制汇总/.test(getEl('wcalcStatus').textContent));
+
+    getEl('wcalcType').value = 'steel';
+    getEl('wcalcType').onchange();
+    assert.strictEqual(getEl('wcalcStyleField').style.display, '');
+    getEl('wcalcDecimals').value = '2';
+    getEl('wcalcDecimals').onchange();
+    getEl('btnWcalcGen').onclick();
+    assert.ok(/已生成 钢材强度（里氏硬度）数据 5 行 × 8 列/.test(getEl('wcalcStatus').textContent), getEl('wcalcStatus').textContent);
+    const tbody = getEl('wcalcPreviewWrap').children[0].children[1];
+    const estText = tbody.children[0].children[6].textContent;
+    assert.ok(/^\d+\.\d\d$/.test(estText), '推定值2位小数: ' + estText);
+    assert.ok(/推定值均在抗拉强度范围内/.test(getEl('wcalcSummary').textContent));
+    /* 切回混凝土应恢复组数记忆与1位小数选择保留 */
+    getEl('wcalcType').value = 'rebound';
+    getEl('wcalcType').onchange();
+    assert.strictEqual(String(getEl('wcalcGroups').value), '2');
+    assert.strictEqual(String(getEl('wcalcDecimals').value), '2');
   });
 
   console.log(passed + ' wcalc taskpane tests passed');

@@ -168,8 +168,7 @@
     $('tabSettings').className = tab === 'settings' ? 'on' : '';
     $('tabPrefix').className = tab === 'prefix' ? 'on' : '';
     if (tab !== lastStoredTab) { storageSet('WpsWorkTools_active_tab', tab); lastStoredTab = tab; }
-    if (tab === 'calc' && HOST === 'et') refreshCalc(false);
-    if (tab === 'calc' && HOST !== 'et') initWordCalc();
+    if (tab === 'calc') { initWordCalc(); if (HOST === 'et') refreshCalc(false); }
     if (tab === 'red') scanRed();
     if (tab === 'ai' || tab === 'settings') initAi();
   }
@@ -186,8 +185,9 @@
     $('tabRed').style.display = 'none';
     $('tabReport').style.display = 'none';
     $('tabAi').style.display = 'none';
-    $('calcWord').style.display = 'none';
+    $('calcWord').style.display = '';
     $('calcEt').style.display = '';
+    $('btnWcalcFill').textContent = '填入选中单元格';
     $('sepRow').style.display = 'none';
     $('prefixHint').textContent = '表格模式：选中几行后，在选中区域第一列的对应行单元格内容前加前缀（数字会变成带前缀的文字）。';
     $('randomHint').textContent = '表格模式：选中一片单元格后逐格填入；只选一个单元格且数量大于 1 时从该格向下填。选区多于 1 格时以选区格数为准。';
@@ -663,7 +663,11 @@
   prefixLoad();
 
   /* ---------- 照片统一尺寸 ---------- */
-  var scan = null; /* {docKey, fingerprint, items:[...], thumbDir} */
+  var scan = null; /* {docKey, fingerprint, items:[...], thumbDir, thumbSettled} */
+  var thumbCache = null; /* {docKey, fingerprint, dir, map:key->path} 同文档指纹未变复用 */
+  var thumbObserver = null, thumbQueue = [], thumbQueued = {}, thumbProcessing = false;
+  var THUMB_FIRST = 12; /* 首屏优先生成的张数 */
+  function photoKey(it) { return it.kind + ':' + it.index + ':' + it.start; }
   function cm(pt) { return (pt / PT_PER_CM).toFixed(2); }
   function isInTable(range) {
     try { return !!range.Information(enumVal('wdWithInTable', 12)); } catch (e) {}
@@ -713,12 +717,11 @@
     try { flattenShapes(doc.Shapes, flat, ''); } catch (e5) {}
     flat.forEach(function (f) {
       if (f.type !== enumVal('msoPicture', 13) && f.type !== enumVal('msoLinkedPicture', 11)) return;
-      var anchor = null, story2 = mainStory, start2 = -1, name = '';
+      var anchor = null, story2 = mainStory, start2 = -1;
       try { anchor = f.shape.Anchor; story2 = storyOf(anchor); start2 = anchor.Start; } catch (e6) {}
-      try { name = f.shape.Name || ''; } catch (e7) {}
       if (story2 !== mainStory && story2 !== frameStory) return; /* 排除页眉页脚浮动图 */
       items.push({
-        kind: 'shape', index: f.path, obj: f.shape, start: start2, name: name,
+        kind: 'shape', index: f.path, obj: f.shape, start: start2,
         wPt: f.shape.Width, hPt: f.shape.Height,
         inTable: anchor ? isInTable(anchor) : false,
         floating: true, inFrame: story2 === frameStory, checked: false, thumb: null
@@ -767,7 +770,7 @@
                  (it.inFrame ? '<span class="tag">文本框内</span>' : '');
       html += '<div class="photo" data-idx="' + idx + '">' +
         '<img alt="照片' + (idx + 1) + '" loading="lazy" decoding="async" style="display:none">' +
-        '<div class="noimg">缩略图生成中…<br>点此定位</div>' +
+        '<div class="noimg">' + (it.thumbFailed ? '无缩略图' : '缩略图待生成<br>滚动到此处自动加载') + '<br>点此定位</div>' +
         '<div class="meta"><label><input type="checkbox"' + (it.checked ? ' checked' : '') + '> 第 ' + (idx + 1) + ' 张</label>' + tags +
         '<br>当前 ' + cm(it.wPt) + ' × ' + cm(it.hPt) + ' cm</div></div>';
     });
@@ -797,10 +800,16 @@
     img.style.display = '';
     if (noimg) noimg.style.display = 'none';
   }
+  function thumbNote() {
+    if (!scan || !scan.items.length || !scan.thumbDir) return '';
+    var total = scan.items.length, done = scan.thumbSettled || 0;
+    if (done >= total) return '缩略图已全部生成。';
+    return '缩略图已生成 ' + done + ' / ' + total + '，其余滚动列表到附近自动加载；勾选和应用不受影响。';
+  }
   function updatePhotoStatus(extra) {
     if (!scan) { setStatus('photoStatus', extra || '尚未扫描。'); return; }
     var checked = scan.items.filter(function (i) { return i.checked; }).length;
-    setStatus('photoStatus', '共扫描到 ' + scan.items.length + ' 张照片，已勾选 ' + checked + ' 张。' + (extra || ''));
+    setStatus('photoStatus', '共扫描到 ' + scan.items.length + ' 张照片，已勾选 ' + checked + ' 张。' + thumbNote() + (extra || ''));
   }
   function locate(it, idx) {
     try {
@@ -812,6 +821,84 @@
   }
 
   var scanToken = 0;
+  function thumbCards() {
+    var list = $('photoList');
+    return list.querySelectorAll ? list.querySelectorAll('.photo') : [];
+  }
+  function generateThumb(it, idx) {
+    var key = photoKey(it);
+    if (thumbCache && thumbCache.map[key]) { it.thumb = thumbCache.map[key]; return true; }
+    if (typeof it.obj.SaveAsPicture !== 'function') return false;
+    var base = scan.thumbDir + '\\thumb_' + key.replace(/[^A-Za-z0-9]+/g, '_');
+    /* JPG 文件小、解码快；个别图片 JPG 导出失败时回退 PNG，再失败占位 */
+    try { it.obj.SaveAsPicture(base + '.jpg'); it.thumb = base + '.jpg'; }
+    catch (e) {
+      try { it.obj.SaveAsPicture(base + '.png'); it.thumb = base + '.png'; }
+      catch (e2) { it.thumb = null; return false; }
+    }
+    if (thumbCache) thumbCache.map[key] = it.thumb;
+    return true;
+  }
+  function processThumbQueue(token) {
+    if (thumbProcessing) return;
+    thumbProcessing = true;
+    function step() {
+      if (token !== scanToken) { thumbQueue = []; thumbQueued = {}; thumbProcessing = false; return; }
+      var t0 = Date.now(), cards = thumbCards();
+      while (thumbQueue.length) {
+        var idx = thumbQueue.shift();
+        delete thumbQueued[idx];
+        var it = scan && scan.items[idx];
+        if (!it || it.thumb || it.thumbFailed) continue;
+        if (generateThumb(it, idx)) { if (cards[idx]) showThumb(cards[idx], it); }
+        else {
+          it.thumbFailed = true;
+          if (cards[idx]) {
+            var noimg = cards[idx].querySelector('.noimg');
+            if (noimg) noimg.innerHTML = '无缩略图<br>点此定位';
+          }
+        }
+        scan.thumbSettled = (scan.thumbSettled || 0) + 1;
+        if (Date.now() - t0 >= 40) break; /* 单片约40ms让出，面板不冻结 */
+      }
+      updatePhotoStatus();
+      if (thumbQueue.length) setTimeout(step, 0);
+      else thumbProcessing = false;
+    }
+    step();
+  }
+  function enqueueThumb(idx, token) {
+    if (!scan || !scan.items[idx] || scan.items[idx].thumb || scan.items[idx].thumbFailed) return;
+    if (thumbQueued[idx]) return;
+    thumbQueued[idx] = true;
+    thumbQueue.push(idx);
+    processThumbQueue(token);
+  }
+  /* 可见优先：首屏前12张立即排队，其余卡片接近可见（提前600px）才生成；
+     无 IntersectionObserver 时回退全部排队分片生成。 */
+  function setupThumbLazy(token) {
+    if (thumbObserver) { try { thumbObserver.disconnect(); } catch (e) {} thumbObserver = null; }
+    if (!scan || !scan.thumbDir) return;
+    var cards = thumbCards();
+    var IO = (typeof IntersectionObserver !== 'undefined') ? IntersectionObserver :
+      (window.IntersectionObserver || null);
+    if (IO && cards.length) {
+      thumbObserver = new IO(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting && !(en.intersectionRatio > 0)) return;
+          var idx = parseInt(en.target.getAttribute ? en.target.getAttribute('data-idx') : en.target.dataset.idx, 10);
+          if (!isNaN(idx)) enqueueThumb(idx, token);
+          try { thumbObserver.unobserve(en.target); } catch (e) {}
+        });
+      }, { root: null, rootMargin: '600px 0px' });
+      for (var i = THUMB_FIRST; i < cards.length; i++) {
+        if (!scan.items[i].thumb && !scan.items[i].thumbFailed) thumbObserver.observe(cards[i]);
+      }
+    } else {
+      for (var j = THUMB_FIRST; j < scan.items.length; j++) enqueueThumb(j, token);
+    }
+    for (var k = 0; k < Math.min(THUMB_FIRST, scan.items.length); k++) enqueueThumb(k, token);
+  }
   function scanPhotos() {
     saveSettings();
     try {
@@ -819,47 +906,36 @@
       if (!a || !a.ActiveDocument) throw new Error('当前没有打开的文档');
       var doc = a.ActiveDocument;
       var items = collectPhotos(doc);
-      var oldDir = scan && scan.thumbDir;
-      var dir = makeThumbDir();
-      scan = { docKey: docKey(doc), fingerprint: fingerprint(doc, items), items: items, thumbDir: dir };
+      var key = docKey(doc), fp = fingerprint(doc, items);
+      var reuse = !!(thumbCache && thumbCache.docKey === key && thumbCache.fingerprint === fp && thumbCache.dir);
+      var dir;
+      if (reuse) {
+        dir = thumbCache.dir;
+      } else {
+        if (thumbCache && thumbCache.dir) {
+          var oldDir = thumbCache.dir;
+          setTimeout(function () { cleanupDir(oldDir); }, 500);
+        }
+        dir = makeThumbDir();
+        thumbCache = { docKey: key, fingerprint: fp, dir: dir, map: {} };
+      }
+      var settled = 0;
+      items.forEach(function (it) {
+        var cached = thumbCache.map[photoKey(it)];
+        if (cached) { it.thumb = cached; settled++; }
+      });
+      scan = { docKey: key, fingerprint: fp, items: items, thumbDir: dir, thumbSettled: settled };
       var token = ++scanToken;
-      renderPhotos(); /* 先出列表框架，缩略图随后分片填入，面板不冻结 */
-      if (oldDir && oldDir !== dir) setTimeout(function () { cleanupDir(oldDir); }, 500);
+      thumbQueue = []; thumbQueued = {}; thumbProcessing = false;
+      renderPhotos(); /* 先出列表框架，缩略图可见优先懒生成 */
       if (!items.length) {
         setStatus('photoStatus', '正文中没有扫描到照片（页眉页脚图片不计）。');
         return;
       }
       if (!dir) { updatePhotoStatus('（缩略图目录创建失败，可点占位框定位照片。）'); return; }
-      setBusy(['btnScan'], true);
-      setStatus('photoStatus', '共扫描到 ' + items.length + ' 张照片，正在生成缩略图… 0 / ' + items.length);
-      var cards = $('photoList').querySelectorAll ? $('photoList').querySelectorAll('.photo') : [];
-      eachChunked(items, function (it, idx) {
-        if (token !== scanToken) return; /* 已开始新扫描，旧任务作废 */
-        try {
-          if (typeof it.obj.SaveAsPicture === 'function') {
-            var pth = dir + '\\thumb_' + (idx + 1) + '_' + Date.now() + '.png';
-            it.obj.SaveAsPicture(pth);
-            it.thumb = pth;
-            if (cards[idx]) showThumb(cards[idx], it);
-          }
-        } catch (e) {
-          it.thumb = null;
-          if (cards[idx]) {
-            var noimg = cards[idx].querySelector('.noimg');
-            if (noimg) noimg.innerHTML = '无缩略图<br>点此定位';
-          }
-        }
-      }, function () {
-        if (token !== scanToken) return;
-        setBusy(['btnScan'], false);
-        updatePhotoStatus();
-      }, function (doneN, totalN) {
-        if (token === scanToken && doneN < totalN) {
-          setStatus('photoStatus', '共扫描到 ' + totalN + ' 张照片，正在生成缩略图… ' + doneN + ' / ' + totalN);
-        }
-      });
+      setupThumbLazy(token);
+      updatePhotoStatus();
     } catch (e) {
-      setBusy(['btnScan'], false);
       setStatus('photoStatus', e.message || String(e), true);
     }
   }
@@ -905,7 +981,9 @@
         endBatch(batch);
         /* 用已更新的 scan.items 重算指纹（旧版再整文档枚举一遍），允许连续应用 */
         scan.fingerprint = fingerprint(doc, scan.items);
+        if (thumbCache && thumbCache.docKey === scan.docKey) thumbCache.fingerprint = scan.fingerprint;
         renderPhotos();
+        setupThumbLazy(scanToken); /* 未生成的缩略图继续按可见优先加载，内容不变可复用缓存 */
         setBusy(['btnApply', 'btnScan'], false);
         setStatus('photoStatus', '已把 ' + ok + ' 张照片统一为 ' + w + ' × ' + h + ' cm' +
           (failN ? '，失败 ' + failN + ' 张（' + firstErr + '）' : '') +
@@ -1441,7 +1519,7 @@
         if (carbon < 0) throw new Error('一键碳化深度不能小于 0');
       }
       var total = window.WpsCalc.rawCellCount(t);
-      var gen = window.WpsCalc.generateValues(min, max, total);
+      var gen = window.WpsCalc.generateValues(min, max, total, null, t.structure);
       setBusy(['btnCalcGen', 'btnCalcCopy'], true);
       /* 关刷新 + 手动计算整批写入，恢复计算模式后只重算一次，
          红框整块读回也在关刷新期间完成，最后才恢复画面 */
@@ -1491,38 +1569,75 @@
   /* ---------- 文字侧边栏内嵌计算表（仅 WPS 文字） ----------
      上填数据（类型/黑框/组数），下生成数据预览表；
      按原三张 Excel 表公式在插件内生成，可填入文档表格指定行/列。 */
-  var wcalcState = { type: 'rebound', mode: 'grid', result: null, inputs: {}, inited: false };
+  var wcalcState = { type: 'rebound', mode: 'grid', result: null, inputs: {}, decimals: 1, inited: false };
+  var WCALC_KEY = 'WpsWorkTools_wcalc_v1';
   function wcalcType() { return window.WpsCalc.EMBED_TYPES[wcalcState.type]; }
   function saveWcalcInputs() {
     wcalcState.inputs[wcalcState.type] = {
       min: $('wcalcMin').value, max: $('wcalcMax').value,
-      groups: $('wcalcGroups').value, carbon: $('wcalcCarbon').value
+      groups: $('wcalcGroups').value, carbon: $('wcalcCarbon').value,
+      grade: $('wcalcGrade').value, design: $('wcalcDesign').value, style: $('wcalcStyle').value
     };
+    wcalcState.decimals = parseInt($('wcalcDecimals').value, 10) === 2 ? 2 : 1;
+    try {
+      storageSet(WCALC_KEY, JSON.stringify({
+        type: wcalcState.type, decimals: wcalcState.decimals, inputs: wcalcState.inputs
+      }));
+    } catch (e) {}
+  }
+  function loadWcalcInputs() {
+    try {
+      var raw = storageGet(WCALC_KEY);
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      if (saved && window.WpsCalc.EMBED_TYPES[saved.type]) wcalcState.type = saved.type;
+      if (saved && (saved.decimals === 1 || saved.decimals === 2)) wcalcState.decimals = saved.decimals;
+      if (saved && saved.inputs) wcalcState.inputs = saved.inputs;
+    } catch (e) {}
   }
   function applyWcalcType() {
     var t = wcalcType();
-    var saved = wcalcState.inputs[wcalcState.type];
-    $('wcalcMin').value = saved ? saved.min : t.defaultMin;
-    $('wcalcMax').value = saved ? saved.max : t.defaultMax;
-    $('wcalcGroups').value = saved ? saved.groups : t.defaultGroups;
-    $('wcalcCarbon').value = saved ? saved.carbon : (t.defaultCarbon !== undefined ? t.defaultCarbon : 3);
+    var saved = wcalcState.inputs[wcalcState.type] || {};
+    $('wcalcMin').value = saved.min !== undefined ? saved.min : (t.defaultMin !== undefined ? t.defaultMin : '');
+    $('wcalcMax').value = saved.max !== undefined ? saved.max : (t.defaultMax !== undefined ? t.defaultMax : '');
+    $('wcalcGroups').value = saved.groups !== undefined ? saved.groups : t.defaultGroups;
+    $('wcalcCarbon').value = saved.carbon !== undefined ? saved.carbon : (t.defaultCarbon !== undefined ? t.defaultCarbon : 3);
+    $('wcalcGrade').value = saved.grade !== undefined ? saved.grade : (t.defaultGrade || 'Q355B');
+    $('wcalcDesign').value = saved.design !== undefined ? saved.design : (t.defaultDesign !== undefined ? t.defaultDesign : 100);
+    $('wcalcStyle').value = saved.style !== undefined ? saved.style : (t.defaultStyle || 'B');
+    $('wcalcDecimals').value = String(wcalcState.decimals);
+    $('wcalcBlackRow').style.display = t.kind === 'black' ? '' : 'none';
+    $('wcalcGradeRow').style.display = t.hasGrade ? '' : 'none';
     $('wcalcCarbonField').style.display = t.hasCarbon ? '' : 'none';
-    $('wcalcNote').textContent = t.note + '实际最低、最高保证正好等于黑框端点。';
+    $('wcalcDesignField').style.display = t.hasDesign ? '' : 'none';
+    $('wcalcStyleField').style.display = t.hasStyle ? '' : 'none';
+    $('wcalcGroupsLabel').textContent = t.groupLabel;
+    $('wcalcNote').textContent = t.note + (t.kind === 'black'
+      ? '原始测点分层生成（测区内接近、测区间有差异），实际最低、最高保证正好等于黑框端点。' : '');
   }
   function initWordCalc() {
     if (wcalcState.inited) return;
     wcalcState.inited = true;
+    loadWcalcInputs();
     $('wcalcType').value = wcalcState.type;
     applyWcalcType();
-    setStatus('wcalcStatus', '选好类型、填黑框最低最高和组数，点“生成数据”，下方会出现生成的数据表。');
+    setWcalcMode(wcalcState.mode);
+    setStatus('wcalcStatus', '选好类型、填好参数，点“生成数据”，下方会出现生成的数据表和汇总。');
   }
   $('wcalcType').onchange = function () {
     saveWcalcInputs();
     wcalcState.type = $('wcalcType').value;
     wcalcState.result = null;
     $('wcalcPreviewWrap').innerHTML = '';
+    $('wcalcSummary').textContent = '';
+    $('wcalcSummaryBtns').style.display = 'none';
     applyWcalcType();
+    saveWcalcInputs();
     setStatus('wcalcStatus', '已切换到' + wcalcType().name + '，点“生成数据”生成。');
+  };
+  $('wcalcDecimals').onchange = function () {
+    saveWcalcInputs();
+    setStatus('wcalcStatus', '最终结果保留 ' + wcalcState.decimals + ' 位小数，重新点“生成数据”后按新小数位显示、填入和复制。');
   };
   function parseWcalcInput(id, label) {
     var raw = String($(id).value).trim();
@@ -1537,8 +1652,10 @@
     table.className = 'dataTable';
     var thead = document.createElement('thead');
     var htr = document.createElement('tr');
-    var th0 = document.createElement('th'); th0.textContent = '组'; htr.appendChild(th0);
-    result.type.headers.forEach(function (h) {
+    if (result.indexLabel) {
+      var th0 = document.createElement('th'); th0.textContent = result.indexLabel; htr.appendChild(th0);
+    }
+    result.headers.forEach(function (h) {
       var th = document.createElement('th'); th.textContent = h; htr.appendChild(th);
     });
     thead.appendChild(htr);
@@ -1548,9 +1665,11 @@
     var show = Math.min(total, WCALC_PREVIEW_MAX);
     for (var i = 0; i < show; i++) {
       var tr = document.createElement('tr');
-      var tdIdx = document.createElement('td');
-      tdIdx.className = 'idx'; tdIdx.textContent = String(i + 1);
-      tr.appendChild(tdIdx);
+      if (result.indexLabel) {
+        var tdIdx = document.createElement('td');
+        tdIdx.className = 'idx'; tdIdx.textContent = String(i + 1);
+        tr.appendChild(tdIdx);
+      }
       result.texts[i].forEach(function (v) {
         var td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
       });
@@ -1558,11 +1677,13 @@
     }
     if (total > show) {
       var trNote = document.createElement('tr');
-      var tdDots = document.createElement('td');
-      tdDots.className = 'idx'; tdDots.textContent = '…';
-      trNote.appendChild(tdDots);
+      if (result.indexLabel) {
+        var tdDots = document.createElement('td');
+        tdDots.className = 'idx'; tdDots.textContent = '…';
+        trNote.appendChild(tdDots);
+      }
       var tdNote = document.createElement('td');
-      tdNote.colSpan = result.type.headers.length;
+      tdNote.colSpan = result.headers.length;
       tdNote.textContent = '共 ' + total + ' 行，仅预览前 ' + show + ' 行，填入 / 复制为全部数据';
       trNote.appendChild(tdNote);
       tbody.appendChild(trNote);
@@ -1575,16 +1696,37 @@
     try {
       saveWcalcInputs();
       var t = wcalcType();
-      var min = parseWcalcInput('wcalcMin', '实测最低');
-      var max = parseWcalcInput('wcalcMax', '实测最高');
       var groups = parseInt($('wcalcGroups').value, 10);
-      var carbon = t.hasCarbon ? parseWcalcInput('wcalcCarbon', '碳化深度') : null;
-      var result = window.WpsCalc.generateData(t.id, min, max, groups, carbon);
+      var options = {
+        decimals: wcalcState.decimals,
+        grade: $('wcalcGrade').value,
+        design: t.hasDesign ? parseWcalcInput('wcalcDesign', '设计厚度') : undefined,
+        style: $('wcalcStyle').value
+      };
+      var result;
+      if (t.kind === 'black') {
+        var min = parseWcalcInput('wcalcMin', '实测最低');
+        var max = parseWcalcInput('wcalcMax', '实测最高');
+        var carbon = t.hasCarbon ? parseWcalcInput('wcalcCarbon', '碳化深度') : null;
+        result = window.WpsCalc.generateData(t.id, min, max, groups, carbon, null, options);
+      } else {
+        result = window.WpsCalc.generateData(t.id, null, null, groups, null, null, options);
+      }
       wcalcState.result = result;
       renderWcalcPreview(result);
-      setStatus('wcalcStatus', '已生成 ' + t.name + '数据 ' + result.texts.length + ' 行 × ' + t.headers.length +
-        ' 列（原始测点 ' + result.rawCount + ' 个，实际最低 ' + result.actualMin + '、实际最高 ' + result.actualMax +
-        '）。点进文档表格要填的第一个格子，选填入方式后点“填入文档表格”；不满意可重新生成。');
+      $('wcalcSummary').textContent = result.summary
+        ? result.summary.title + '\n' + result.summary.text : '';
+      $('wcalcSummaryBtns').style.display = result.summary ? '' : 'none';
+      var extra = t.kind === 'black'
+        ? '（原始测点 ' + result.rawCount + ' 个分层生成，实际最低 ' + result.actualMin +
+          '、实际最高 ' + result.actualMax + '）'
+        : '（原始测点 ' + result.rawCount + ' 个）';
+      setStatus('wcalcStatus', '已生成 ' + t.name + '数据 ' + result.texts.length + ' 行 × ' +
+        result.headers.length + ' 列' + extra + '。' +
+        (HOST === 'et'
+          ? '点选表格要填的第一个单元格，选填入方式后点“填入选中单元格”；'
+          : '点进文档表格要填的第一个格子，选填入方式后点“填入文档表格”；') +
+        '不满意可重新生成。');
     } catch (e) {
       setStatus('wcalcStatus', e.message || String(e), true);
     }
@@ -1595,11 +1737,12 @@
     $('wcalcModeGrid').className = mode === 'grid' ? 'on' : '';
     $('wcalcModeRow').className = mode === 'row' ? 'on' : '';
     $('wcalcModeCol').className = mode === 'col' ? 'on' : '';
+    var where = HOST === 'et' ? '先点选表格目标区域的第一个单元格。' : '先点进文档表格要填的第一个格子。';
     $('wcalcFillHint').textContent = mode === 'row'
-      ? '填入一行：生成数据按行展开成一排，从光标所在格向右逐格填。先点进文档表格目标行的第一个格子。'
+      ? '填入一行：生成数据按行展开成一排，从当前格向右逐格填。' + where
       : mode === 'col'
-        ? '填入一列：生成数据按行展开成一列，从光标所在格向下逐格填。先点进文档表格目标列的第一个格子。'
-        : '按行列填入：数据表原样填入，光标所在格为左上角，向右、向下逐格填。先点进文档表格要填的第一个格子。';
+        ? '填入一列：生成数据按行展开成一列，从当前格向下逐格填。' + where
+        : '按行列填入：数据表原样填入，当前格为左上角，向右、向下逐格填。' + where;
   }
   $('wcalcModeGrid').onclick = function () { setWcalcMode('grid'); };
   $('wcalcModeRow').onclick = function () { setWcalcMode('row'); };
@@ -1681,7 +1824,66 @@
       setStatus('wcalcStatus', e.message || String(e), true);
     }
   }
-  $('btnWcalcFill').onclick = fillWordCalc;
+  /* WPS 表格侧填入：以选中单元格为左上角，按同一填入规划写入工作表；
+     目标含合并单元格整批拒绝，整块 Value2 写入、关屏幕刷新。 */
+  function fillEtCalc() {
+    setStatus('wcalcStatus', '');
+    try {
+      if (!wcalcState.result) throw new Error('请先点“生成数据”，下方出现数据表后再填入');
+      var a = app();
+      if (!a || !a.ActiveWorkbook) throw new Error('当前没有打开的工作簿');
+      var sheet = a.ActiveSheet;
+      var sel = a.Selection;
+      if (!sel) throw new Error('请先点选表格要填的第一个单元格');
+      var startRow = sel.Row, startCol = sel.Column;
+      var maxRow = 1048576, maxCol = 16384;
+      try { maxRow = sheet.Rows.Count; } catch (e) {}
+      try { maxCol = sheet.Columns.Count; } catch (e2) {}
+      var plan = window.WpsCalc.planFill(wcalcState.result.texts, wcalcState.mode,
+        maxRow - startRow + 1, maxCol - startCol + 1);
+      if (!plan.ok) throw new Error(plan.message);
+      var endAddr = etColName(startCol + plan.needCols - 1) + (startRow + plan.needRows - 1);
+      var range = sheet.Range(etColName(startCol) + startRow + ':' + endAddr);
+      var merged = false;
+      try { merged = range.MergeCells === true; } catch (e3) {}
+      if (merged) {
+        throw new Error('目标区域含有合并单元格，为避免写乱未填入。请先拆分合并单元格或换一块区域，或用“复制数据”后手动粘贴。');
+      }
+      var grid = [];
+      for (var r = 0; r < plan.needRows; r++) {
+        var row = [];
+        for (var c = 0; c < plan.needCols; c++) row.push('');
+        grid.push(row);
+      }
+      plan.cells.forEach(function (pc) {
+        var n = Number(pc.text);
+        grid[pc.dr][pc.dc] = pc.text !== '' && isFinite(n) ? n : pc.text;
+      });
+      var batch = beginBatch({ undo: '计算表填入表格', manualCalc: true });
+      try { range.Value2 = grid; } finally { endBatch(batch); }
+      var modeName = wcalcState.mode === 'row' ? '一行' : wcalcState.mode === 'col' ? '一列' : '按行列';
+      setStatus('wcalcStatus', '已填入表格（' + modeName + '）共 ' + plan.cells.length +
+        ' 格。' + (batch.undo ? '整批可用 Ctrl+Z 一步撤销。' : '可用 Ctrl+Z 撤销。'));
+    } catch (e) {
+      setStatus('wcalcStatus', e.message || String(e), true);
+    }
+  }
+  $('btnWcalcFill').onclick = function () {
+    if (HOST === 'et') fillEtCalc(); else fillWordCalc();
+  };
+  $('btnWcalcCopySummary').onclick = function () {
+    setStatus('wcalcStatus', '');
+    try {
+      if (!wcalcState.result || !wcalcState.result.summary) throw new Error('请先点“生成数据”，下方出现汇总后再复制');
+      var text = wcalcState.result.summary.title + '\r\n' + wcalcState.result.summary.text;
+      copyText(text).then(function (copied) {
+        setStatus('wcalcStatus', copied ? '已复制汇总，可粘贴到报告结论处。'
+          : '自动复制被拦截：请手动选中下方汇总文字复制。', !copied);
+      });
+    } catch (e) {
+      setStatus('wcalcStatus', e.message || String(e), true);
+    }
+  };
   $('btnWcalcCopy').onclick = function () {
     setStatus('wcalcStatus', '');
     try {
@@ -1689,7 +1891,7 @@
       var tsv = wcalcState.result.texts.map(function (r) { return r.join('\t'); }).join('\r\n');
       copyText(tsv).then(function (copied) {
         setStatus('wcalcStatus', copied
-          ? '已复制生成数据 ' + wcalcState.result.texts.length + ' 行 × ' + wcalcState.result.type.headers.length + ' 列，去文档表格选中起始格粘贴即可逐格落位。'
+          ? '已复制生成数据 ' + wcalcState.result.texts.length + ' 行 × ' + wcalcState.result.headers.length + ' 列，去文档表格选中起始格粘贴即可逐格落位。'
           : '自动复制被拦截：请改用“填入文档表格”直接填入。', !copied);
       });
     } catch (e) {

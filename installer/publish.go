@@ -13,7 +13,7 @@ import (
 
 const (
 	addinName    = "WpsWorkTools"
-	addinVersion = "1.7.0"
+	addinVersion = "1.8.1"
 	addinFolder  = addinName + "_" + addinVersion
 )
 

@@ -1,6 +1,6 @@
 /* 流畅度性能计数测试（v1.3.1）：mock 统计 JSAPI 调用次数，
    对比优化前后关键路径：标红扫描（Find vs 逐段兜底）、照片缩略图分片、
-   文档表格填入 36×2、WPS 表格计算表生成 2080 格、表格随机数整块填充。
+   文档表格填入 24×3、WPS 表格计算表生成 2080 格、表格随机数整块填充。
    旧版数字按 v1.3.0 代码路径在同一 mock 上实测（兜底扫描）或按逐格调用公式推算并注明。 */
 'use strict';
 const fs = require('fs');
@@ -28,7 +28,7 @@ class El {
   get innerHTML() { return this._html; }
   focus() {} select() {} setSelectionRange() {}
 }
-function loadPane(app, hash, tweakEls) {
+function loadPane(app, hash, tweakEls, ioClass) {
   const els = {};
   const defaults = { min: '1', max: '100', decimals: '2', count: '1', step: '0.05', separator: ' ', photoW: '14', photoH: '11' };
   function getEl(id) {
@@ -42,7 +42,7 @@ function loadPane(app, hash, tweakEls) {
   const sandbox = {
     window: windowStub,
     document: { getElementById: getEl, createElement: (t) => new El(t), body, execCommand: () => true },
-    navigator: {}, console, setTimeout, clearTimeout,
+    navigator: {}, console, setTimeout, clearTimeout, IntersectionObserver: ioClass,
   };
   sandbox.window.document = sandbox.document;
   vm.createContext(sandbox);
@@ -225,14 +225,18 @@ class Sheet {
     report.push(`标红扫描（${results.find.chars} 字/400 段）：逐段兜底 ${results.fallback.calls} 次 JSAPI 调用 -> Find ${results.find.calls} 次（Execute ${results.find.exec} 次）`);
   });
 
-  await ok('照片扫描 35 张：先出列表，缩略图分片生成不阻塞', async () => {
-    let thumbDone = 0;
+  await ok('照片扫描 35 张：JPG优先、首屏12张先行、滚动懒生成、缓存复用', async () => {
+    const saved = [];
     const shapes = [];
     for (let i = 0; i < 35; i++) {
       shapes.push({
         Type: 3, Width: 396.85, Height: 311.81,
         Range: { StoryType: 1, Start: i * 10, Information: () => false },
-        SaveAsPicture() { thumbDone++; const t = Date.now(); while (Date.now() - t < 5) {} },
+        SaveAsPicture(pth) {
+          saved.push(pth);
+          if (i === 0 && /\.jpg$/.test(pth)) throw new Error('jpg fail'); /* 第1张验证回退png */
+          const t = Date.now(); while (Date.now() - t < 2) {}
+        },
         Select() {},
       });
     }
@@ -248,25 +252,49 @@ class Sheet {
       PluginStorage: { getItem: () => null, setItem() {} },
       UndoRecord: { StartCustomRecord() {}, EndCustomRecord() {} },
     };
-    const cards = shapes.map(() => {
+    const cards = shapes.map((_, i) => {
       const img = { style: {}, onclick: null, onerror: null, src: '' };
       const noimg = { style: {}, innerHTML: '', onclick: null };
       const cb = { checked: false, onchange: null };
-      return { querySelector: (sel) => sel === 'img' ? img : sel === '.noimg' ? noimg : cb };
+      return { dataset: { idx: String(i) }, getAttribute: () => String(i),
+        querySelector: (sel) => sel === 'img' ? img : sel === '.noimg' ? noimg : cb };
     });
-    const { getEl } = loadPane(app, '#photo', (g) => { g('photoList')._qs = cards; });
+    let ioCb = null; const observed = [];
+    class FakeIO {
+      constructor(cb) { ioCb = cb; }
+      observe(el) { observed.push(el); }
+      unobserve() {}
+      disconnect() {}
+    }
+    const { getEl } = loadPane(app, '#photo', (g) => { g('photoList')._qs = cards; }, FakeIO);
     getEl('btnScan').onclick();
-    const syncDone = thumbDone;
-    assert.ok(syncDone < 35, `同步阶段不应导出全部缩略图（实际 ${syncDone}/35）`);
-    assert.ok(/正在生成缩略图/.test(getEl('photoStatus').textContent), getEl('photoStatus').textContent);
-    for (let i = 0; i < 100 && getEl('btnScan').disabled; i++) await sleep(20);
-    assert.strictEqual(thumbDone, 35);
-    assert.strictEqual(getEl('btnScan').disabled, false);
-    assert.ok(/共扫描到 35 张照片/.test(getEl('photoStatus').textContent), getEl('photoStatus').textContent);
-    report.push(`照片扫描 35 张：旧版同步导出 35 张后才显示 -> 新版先显示列表，首片同步导出 ${syncDone} 张、其余分片异步`);
+    await sleep(120);
+    const firstSaved = saved.length;
+    assert.ok(firstSaved >= 12 && firstSaved <= 14,
+      `首屏应只生成约前12张（实际调用 ${firstSaved} 次，含第1张jpg失败回退png）`);
+    assert.ok(saved.some(p => /\.jpg$/.test(p)), '应优先导出 jpg: ' + saved.join(','));
+    assert.ok(saved.some(p => /\.png$/.test(p)), 'jpg 失败应回退 png');
+    assert.strictEqual(observed.length, 23, '其余23张应交给 IntersectionObserver 懒生成');
+    assert.strictEqual(getEl('btnScan').disabled, false, '懒生成期间扫描按钮不应禁用');
+    assert.ok(/已生成 12 \/ 35/.test(getEl('photoStatus').textContent), getEl('photoStatus').textContent);
+    assert.ok(/滚动/.test(getEl('photoStatus').textContent), getEl('photoStatus').textContent);
+    /* 勾选不依赖缩略图生成完毕 */
+    getEl('btnAll').onclick();
+    assert.ok(/已勾选 35 张/.test(getEl('photoStatus').textContent), getEl('photoStatus').textContent);
+    /* 模拟滚动：其余卡片进入可见区 */
+    ioCb(observed.map(el => ({ target: el, isIntersecting: true, intersectionRatio: 1 })));
+    await sleep(200);
+    assert.strictEqual(saved.length, 36, '35张全部生成（第1张多1次jpg失败调用）');
+    assert.ok(/缩略图已全部生成/.test(getEl('photoStatus').textContent), getEl('photoStatus').textContent);
+    /* 同文档指纹未变重新扫描：缓存复用，零次 SaveAsPicture */
+    getEl('btnScan').onclick();
+    await sleep(60);
+    assert.strictEqual(saved.length, 36, '重新扫描应复用缓存、不重复导出');
+    assert.ok(/缩略图已全部生成/.test(getEl('photoStatus').textContent), getEl('photoStatus').textContent);
+    report.push(`照片扫描 35 张：旧版分片导出全部35张PNG -> 新版JPG优先、首屏12张先行、其余23张滚动懒生成；同文档重新扫描 SaveAsPicture 0 次（缓存复用）`);
   });
 
-  await ok('文档表格填入 36×2：缓存偏移、关刷新整批一次', async () => {
+  await ok('文档表格填入 24×3：缓存偏移、关刷新整批一次', async () => {
     const counter = { cell: 0, rangeGet: 0, docRange: 0, screen: [] };
     const cells = {};
     const table = {
@@ -306,8 +334,9 @@ class Sheet {
     const tbody200 = getEl('wcalcPreviewWrap').children[0].children[1];
     assert.strictEqual(tbody200.children.length, 101, '200 组预览应渲染 100 行 + 提示行');
     assert.ok(/共 200 行，仅预览前 100 行/.test(tbody200.children[100].children[1].textContent));
-    /* 砂浆 36 组填入 */
+    /* 砂浆 24 测区 × 3 列填入 */
     getEl('wcalcType').value = 'mortar'; getEl('wcalcType').onchange();
+    getEl('wcalcGroups').value = '24';
     getEl('btnWcalcGen').onclick();
     counter.cell = 0; counter.rangeGet = 0; counter.docRange = 0; counter.screen = [];
     getEl('btnWcalcFill').onclick();
@@ -316,7 +345,7 @@ class Sheet {
     assert.strictEqual(counter.docRange, 72);
     assert.ok(counter.rangeGet <= 73, 'Range 读取应约每格 1 次，实际 ' + counter.rangeGet);
     assert.deepStrictEqual(counter.screen, [false, true], '整批关/开刷新各一次');
-    report.push(`填入 36×2=72 格：table.Cell ${counter.cell} 次、Range 读取 ${counter.rangeGet} 次（旧版每格重复读 Range 约 144 次）、doc.Range 写入 ${counter.docRange} 次、ScreenUpdating 关/开各 1 次（旧版不关、逐格重绘）`);
+    report.push(`填入 24×3=72 格：table.Cell ${counter.cell} 次、Range 读取 ${counter.rangeGet} 次（旧版每格重复读 Range 约 144 次）、doc.Range 写入 ${counter.docRange} 次、ScreenUpdating 关/开各 1 次（旧版不关、逐格重绘）`);
   });
 
   await ok('WPS 表格计算表生成回弹 2080 格：整块写、整块读红框、手动计算', async () => {
